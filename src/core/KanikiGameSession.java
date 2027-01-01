@@ -4,6 +4,7 @@ package core;
 import business.BusinessManagementSystem;
 import business.EmployeeManagementSystem;
 import business.FleetManagementSystem;
+import business.VehicleDealershipSystem;
 import vehicle.YutongD14VehicleSystem;
 
 /**
@@ -17,6 +18,7 @@ public final class KanikiGameSession {
     private final BusinessManagementSystem businessSystem;
     private final EmployeeManagementSystem employeeSystem;
     private final FleetManagementSystem fleetSystem;
+    private final VehicleDealershipSystem dealershipSystem;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -39,6 +41,9 @@ public final class KanikiGameSession {
                 new FleetManagementSystem(
                         businessSystem,
                         employeeSystem);
+
+        dealershipSystem =
+                new VehicleDealershipSystem(fleetSystem);
 
         sessionStarted = false;
         paused = false;
@@ -147,5 +152,9 @@ public final class KanikiGameSession {
 
     public FleetManagementSystem getFleetSystem() {
         return fleetSystem;
+    }
+
+    public VehicleDealershipSystem getDealershipSystem() {
+        return dealershipSystem;
     }
 }
