@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import vehicle.VehicleRoadConditionSystem;
 import world.RoadEnvironmentSystem;
 
 /**
@@ -15,7 +16,10 @@ import world.RoadEnvironmentSystem;
  * CAR WASH MANAGEMENT SYSTEM
  * Java 8 compatible.
  *
- * Supports company fleet washing and customer car wash services.
+ * Fleet vehicles share the same road-condition data
+ * used by VehicleRoadConditionSystem.
+ *
+ * Customer vehicles maintain separate environments.
  */
 public final class CarWashManagementSystem {
 
@@ -59,8 +63,10 @@ public final class CarWashManagementSystem {
 
     private final FleetManagementSystem fleet;
     private final VehicleServiceEconomy economy;
+    private final VehicleRoadConditionSystem roadConditions;
 
-    private final Map<String, RoadEnvironmentSystem> environments =
+    private final Map<String, RoadEnvironmentSystem>
+            customerEnvironments =
             new HashMap<String, RoadEnvironmentSystem>();
 
     private final Map<VehicleServiceEconomy.WashType, Double>
@@ -75,17 +81,37 @@ public final class CarWashManagementSystem {
     private boolean operational = true;
     private String businessName = "KANIKI LOGISTICS CAR WASH";
 
+    /**
+     * Backward-compatible constructor.
+     */
     public CarWashManagementSystem(
             FleetManagementSystem fleet,
             VehicleServiceEconomy economy) {
 
-        if (fleet == null || economy == null) {
+        this(
+            fleet,
+            economy,
+            new VehicleRoadConditionSystem(fleet)
+        );
+    }
+
+    /**
+     * Shared road-condition constructor.
+     */
+    public CarWashManagementSystem(
+            FleetManagementSystem fleet,
+            VehicleServiceEconomy economy,
+            VehicleRoadConditionSystem roadConditions) {
+
+        if (fleet == null || economy == null
+                || roadConditions == null) {
             throw new IllegalArgumentException(
-                    "Fleet and economy systems are required");
+                    "Fleet, economy and road conditions are required");
         }
 
         this.fleet = fleet;
         this.economy = economy;
+        this.roadConditions = roadConditions;
 
         customerPrices.put(
                 VehicleServiceEconomy.WashType.EXTERIOR, 15000.0);
@@ -136,7 +162,7 @@ public final class CarWashManagementSystem {
         return price == null ? 0 : price;
     }
 
-    // VEHICLE ENVIRONMENTS
+    // SHARED COMPANY VEHICLE ENVIRONMENTS
 
     public synchronized RoadEnvironmentSystem
             getFleetVehicleEnvironment(int vehicleId) {
@@ -150,26 +176,26 @@ public final class CarWashManagementSystem {
             return null;
         }
 
-        String key = fleetKey(vehicleId);
-        return getOrCreateEnvironment(key);
+        return roadConditions.getEnvironment(vehicleId);
     }
+
+    // CUSTOMER VEHICLE ENVIRONMENTS
 
     public synchronized RoadEnvironmentSystem
             getCustomerVehicleEnvironment(String registration) {
 
-        String safeRegistration = normalizeRegistration(registration);
+        String safeRegistration =
+                normalizeRegistration(registration);
+
         if (safeRegistration == null) return null;
 
         String key = customerKey(safeRegistration);
-        return getOrCreateEnvironment(key);
-    }
-
-    private RoadEnvironmentSystem getOrCreateEnvironment(String key) {
-        RoadEnvironmentSystem environment = environments.get(key);
+        RoadEnvironmentSystem environment =
+                customerEnvironments.get(key);
 
         if (environment == null) {
             environment = new RoadEnvironmentSystem();
-            environments.put(key, environment);
+            customerEnvironments.put(key, environment);
         }
 
         return environment;
@@ -196,10 +222,12 @@ public final class CarWashManagementSystem {
             return null;
         }
 
-        if (!economy.washVehicle(type)) return null;
-
         RoadEnvironmentSystem environment =
-                getOrCreateEnvironment(fleetKey(vehicleId));
+                roadConditions.getEnvironment(vehicleId);
+
+        if (environment == null) return null;
+
+        if (!economy.washVehicle(type)) return null;
 
         cleanExteriorIfRequired(environment, type);
 
@@ -224,14 +252,20 @@ public final class CarWashManagementSystem {
 
         if (!operational || type == null) return null;
 
-        String safeRegistration = normalizeRegistration(registration);
+        String safeRegistration =
+                normalizeRegistration(registration);
+
         if (safeRegistration == null) return null;
 
         String key = customerKey(safeRegistration);
+
         RoadEnvironmentSystem environment =
-                getOrCreateEnvironment(key);
+                getCustomerVehicleEnvironment(safeRegistration);
+
+        if (environment == null) return null;
 
         double price = getCustomerWashPrice(type);
+
         if (!validPrice(price) || price <= 0) return null;
 
         boolean paymentReceived = economy.receiveWashPayment(
@@ -257,6 +291,8 @@ public final class CarWashManagementSystem {
         return job;
     }
 
+    // CLEANING LOGIC
+
     private void cleanExteriorIfRequired(
             RoadEnvironmentSystem environment,
             VehicleServiceEconomy.WashType type) {
@@ -264,10 +300,11 @@ public final class CarWashManagementSystem {
         if (type == VehicleServiceEconomy.WashType.EXTERIOR
                 || type == VehicleServiceEconomy.WashType.FULL_WASH
                 || type == VehicleServiceEconomy.WashType.PREMIUM_WASH) {
+
             environment.washVehicle();
         }
 
-        // INTERIOR wash does not remove exterior dust or mud.
+        // INTERIOR wash does not remove exterior dirt.
     }
 
     // JOB HISTORY
@@ -336,8 +373,7 @@ public final class CarWashManagementSystem {
 
         String value = registration.trim().toUpperCase();
 
-        if (value.length() == 0) return null;
-        return value;
+        return value.length() == 0 ? null : value;
     }
 
     private boolean validPrice(double value) {
