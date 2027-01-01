@@ -1,4 +1,3 @@
-
 package com.kanikilogistics.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
@@ -58,6 +57,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             new KanikiGameSession();
 
     private YutongD14VehicleSystem vehicle;
+    private YutongD14Exterior yutongExterior;
     private boolean sessionReady;
 
     private TrafficRenderer trafficRenderer;
@@ -167,7 +167,9 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         createModels();
         createWorld();
-        createVehicleInstances();
+
+        // Create the Yutong D14 exterior model.
+        yutongExterior = new YutongD14Exterior();
 
         trafficRenderer = new TrafficRenderer(
                 session.getTrafficSystem());
@@ -607,7 +609,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             modelBatch.render(instance, environment);
         }
 
-        renderBus();
+        renderBus(delta);
 
         if (trafficRenderer != null) {
             trafficRenderer.render(modelBatch, environment);
@@ -633,33 +635,22 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         }
     }
 
-    private void renderBus() {
+    private void renderBus(float delta) {
 
-        bodyInstance.transform.setToTranslation(
-                busX, 1.65f, 0f);
+        if (yutongExterior == null) return;
 
-        modelBatch.render(bodyInstance, environment);
+        YutongD14State state = vehicle.getState();
 
-        windowInstance.transform.setToTranslation(
-                busX, 2.55f, 0f);
+        float speedMetresPerSecond =
+                Math.abs(state.getSpeedKmh()) / 3.6f;
 
-        modelBatch.render(windowInstance, environment);
-
-        renderWheel(0, busX - 1.2f, 0.65f, 2f);
-        renderWheel(1, busX + 1.2f, 0.65f, 2f);
-        renderWheel(2, busX - 1.2f, 0.65f, -2f);
-        renderWheel(3, busX + 1.2f, 0.65f, -2f);
-    }
-
-    private void renderWheel(
-            int index, float x, float y, float z) {
-
-        ModelInstance instance = wheelInstances[index];
-
-        instance.transform.setToTranslation(x, y, z);
-        instance.transform.rotate(Vector3.Z, 90f);
-
-        modelBatch.render(instance, environment);
+        yutongExterior.render(
+                modelBatch,
+                environment,
+                busX,
+                steeringInput,
+                speedMetresPerSecond,
+                delta);
     }
 
     private String gearName() {
@@ -967,6 +958,10 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         if (trafficRenderer != null) {
             trafficRenderer.dispose();
+        }
+
+        if (yutongExterior != null) {
+            yutongExterior.dispose();
         }
 
         if (modelBatch != null) modelBatch.dispose();
