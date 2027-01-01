@@ -1,3 +1,4 @@
+
 package com.kanikilogistics.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
@@ -31,6 +32,7 @@ import vehicle.PassengerServiceSystem;
 import world.TanzaniaWorld;
 import world.RouteTripSystem;
 import world.TrafficRenderer;
+import world.TrafficVehicleSystem;
 
 import java.util.List;
 
@@ -785,7 +787,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 25, h - 185);
 
         if (session.getCollisionState() ==
-                world.TrafficVehicleSystem.CollisionType.COLLISION) {
+                TrafficVehicleSystem.CollisionType.COLLISION) {
 
             font.setColor(Color.RED);
             font.draw(
@@ -794,7 +796,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                     25, h - 220);
 
         } else if (session.getCollisionState() ==
-                world.TrafficVehicleSystem.CollisionType.NEAR_MISS) {
+                TrafficVehicleSystem.CollisionType.NEAR_MISS) {
 
             font.setColor(Color.YELLOW);
             font.draw(
