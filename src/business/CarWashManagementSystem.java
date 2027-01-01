@@ -9,19 +9,18 @@ import java.util.List;
 import java.util.Map;
 
 import vehicle.VehicleRoadConditionSystem;
+import vehicle.YutongD14VehicleSystem;
 import world.RoadEnvironmentSystem;
 
 /**
  * KANIKI LOGISTICS
  * CAR WASH MANAGEMENT SYSTEM
  * Java 8 compatible.
- *
- * Fleet vehicles share the same road-condition data
- * used by VehicleRoadConditionSystem.
- *
- * Customer vehicles maintain separate environments.
  */
 public final class CarWashManagementSystem {
+
+    public static final String PLAYER_BUS_REFERENCE =
+            "PLAYER:YUTONG-D14";
 
     public static final class WashJob {
         private final long jobId;
@@ -65,6 +64,8 @@ public final class CarWashManagementSystem {
     private final VehicleServiceEconomy economy;
     private final VehicleRoadConditionSystem roadConditions;
 
+    private YutongD14VehicleSystem playerVehicleSystem;
+
     private final Map<String, RoadEnvironmentSystem>
             customerEnvironments =
             new HashMap<String, RoadEnvironmentSystem>();
@@ -81,27 +82,28 @@ public final class CarWashManagementSystem {
     private boolean operational = true;
     private String businessName = "KANIKI LOGISTICS CAR WASH";
 
-    /**
-     * Backward-compatible constructor.
-     */
     public CarWashManagementSystem(
             FleetManagementSystem fleet,
             VehicleServiceEconomy economy) {
-
-        this(
-            fleet,
-            economy,
-            new VehicleRoadConditionSystem(fleet)
-        );
+        this(fleet, economy,
+                new VehicleRoadConditionSystem(fleet), null);
     }
 
-    /**
-     * Shared road-condition constructor.
-     */
     public CarWashManagementSystem(
             FleetManagementSystem fleet,
             VehicleServiceEconomy economy,
             VehicleRoadConditionSystem roadConditions) {
+        this(fleet, economy, roadConditions, null);
+    }
+
+    /**
+     * Preferred constructor: all vehicle systems connected.
+     */
+    public CarWashManagementSystem(
+            FleetManagementSystem fleet,
+            VehicleServiceEconomy economy,
+            VehicleRoadConditionSystem roadConditions,
+            YutongD14VehicleSystem playerVehicleSystem) {
 
         if (fleet == null || economy == null
                 || roadConditions == null) {
@@ -112,6 +114,7 @@ public final class CarWashManagementSystem {
         this.fleet = fleet;
         this.economy = economy;
         this.roadConditions = roadConditions;
+        this.playerVehicleSystem = playerVehicleSystem;
 
         customerPrices.put(
                 VehicleServiceEconomy.WashType.EXTERIOR, 15000.0);
@@ -121,6 +124,63 @@ public final class CarWashManagementSystem {
                 VehicleServiceEconomy.WashType.FULL_WASH, 30000.0);
         customerPrices.put(
                 VehicleServiceEconomy.WashType.PREMIUM_WASH, 50000.0);
+    }
+
+    // PLAYER VEHICLE CONNECTION
+
+    public synchronized void setPlayerVehicleSystem(
+            YutongD14VehicleSystem vehicleSystem) {
+        this.playerVehicleSystem = vehicleSystem;
+    }
+
+    public synchronized RoadEnvironmentSystem
+            getPlayerVehicleEnvironment() {
+
+        if (playerVehicleSystem == null) return null;
+
+        return playerVehicleSystem.getRoadEnvironment();
+    }
+
+    public synchronized float getPlayerVehicleDirtiness() {
+        if (playerVehicleSystem == null) return 0;
+
+        return playerVehicleSystem.getVehicleDirtiness();
+    }
+
+    /**
+     * Washes the player's own Yutong D14.
+     * Company wash expense is recorded in the economy.
+     */
+    public synchronized WashJob washPlayerVehicle(
+            VehicleServiceEconomy.WashType type) {
+
+        if (!operational || playerVehicleSystem == null
+                || type == null) {
+            return null;
+        }
+
+        if (!economy.washVehicle(type)) {
+            return null;
+        }
+
+        RoadEnvironmentSystem environment =
+                playerVehicleSystem.getRoadEnvironment();
+
+        if (environment == null) return null;
+
+        cleanExteriorIfRequired(environment, type);
+
+        WashJob job = new WashJob(
+                nextJobId++,
+                PLAYER_BUS_REFERENCE,
+                "PLAYER YUTONG D14",
+                type,
+                true,
+                0
+        );
+
+        jobs.add(job);
+        return job;
     }
 
     // BUSINESS SETTINGS
@@ -162,7 +222,7 @@ public final class CarWashManagementSystem {
         return price == null ? 0 : price;
     }
 
-    // SHARED COMPANY VEHICLE ENVIRONMENTS
+    // COMPANY FLEET ENVIRONMENTS
 
     public synchronized RoadEnvironmentSystem
             getFleetVehicleEnvironment(int vehicleId) {
@@ -179,7 +239,7 @@ public final class CarWashManagementSystem {
         return roadConditions.getEnvironment(vehicleId);
     }
 
-    // CUSTOMER VEHICLE ENVIRONMENTS
+    // CUSTOMER ENVIRONMENTS
 
     public synchronized RoadEnvironmentSystem
             getCustomerVehicleEnvironment(String registration) {
@@ -190,6 +250,7 @@ public final class CarWashManagementSystem {
         if (safeRegistration == null) return null;
 
         String key = customerKey(safeRegistration);
+
         RoadEnvironmentSystem environment =
                 customerEnvironments.get(key);
 
@@ -201,7 +262,7 @@ public final class CarWashManagementSystem {
         return environment;
     }
 
-    // COMPANY VEHICLE WASHING
+    // COMPANY FLEET WASHING
 
     public synchronized WashJob washFleetVehicle(
             int vehicleId,
@@ -244,7 +305,7 @@ public final class CarWashManagementSystem {
         return job;
     }
 
-    // CUSTOMER VEHICLE WASHING
+    // CUSTOMER WASHING
 
     public synchronized WashJob washCustomerVehicle(
             String registration,
@@ -304,7 +365,7 @@ public final class CarWashManagementSystem {
             environment.washVehicle();
         }
 
-        // INTERIOR wash does not remove exterior dirt.
+        // Interior wash does not clean exterior dirt.
     }
 
     // JOB HISTORY
