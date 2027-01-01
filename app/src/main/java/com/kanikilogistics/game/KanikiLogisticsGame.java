@@ -30,9 +30,7 @@ import vehicle.YutongD14VehicleSystem;
 import vehicle.YutongD14State;
 import world.TanzaniaWorld;
 import world.RouteTripSystem;
-import world.TrafficVehicleSystem;
 import world.TrafficRenderer;
-import world.TrafficCollisionResponse;
 
 import java.util.List;
 
@@ -58,12 +56,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private YutongD14VehicleSystem vehicle;
     private boolean sessionReady;
 
-    private TrafficVehicleSystem trafficSystem;
     private TrafficRenderer trafficRenderer;
-    private TrafficCollisionResponse collisionResponse;
-
-    private TrafficVehicleSystem.CollisionType collisionState =
-            TrafficVehicleSystem.CollisionType.NONE;
 
     private final Array<Model> models = new Array<Model>();
     private final Array<ModelInstance> world =
@@ -169,9 +162,9 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         createWorld();
         createVehicleInstances();
 
-        trafficSystem = new TrafficVehicleSystem();
-        trafficRenderer = new TrafficRenderer(trafficSystem);
-        collisionResponse = new TrafficCollisionResponse();
+        // Renderer now reads traffic owned by the session.
+        trafficRenderer = new TrafficRenderer(
+                session.getTrafficSystem());
 
         setupControls();
     }
@@ -546,18 +539,8 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         busX = MathUtils.clamp(busX, -4.5f, 4.5f);
 
-        if (trafficSystem != null) {
-
-            trafficSystem.update(delta, speed);
-
-            collisionState = trafficSystem.checkCollision(
-                    busX, 0f);
-
-            if (collisionResponse != null) {
-                collisionResponse.update(
-                        collisionState, vehicle);
-            }
-        }
+        // Traffic and collision are updated by the session only.
+        session.updateTraffic(delta, busX);
 
         float movement = speed * delta * 0.45f;
 
@@ -776,31 +759,28 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 "%",
                 w * 0.70f, h - 195);
 
-        if (trafficSystem != null) {
+        font.draw(
+                batch,
+                "TRAFFIC: " + session.getTrafficVehicleCount(),
+                25, h - 185);
 
+        if (session.getCollisionState() ==
+                world.TrafficVehicleSystem.CollisionType.COLLISION) {
+
+            font.setColor(Color.RED);
             font.draw(
                     batch,
-                    "TRAFFIC: " + trafficSystem.getVehicleCount(),
-                    25, h - 185);
+                    "WARNING: COLLISION!",
+                    25, h - 220);
 
-            if (collisionState ==
-                    TrafficVehicleSystem.CollisionType.COLLISION) {
+        } else if (session.getCollisionState() ==
+                world.TrafficVehicleSystem.CollisionType.NEAR_MISS) {
 
-                font.setColor(Color.RED);
-                font.draw(
-                        batch,
-                        "WARNING: COLLISION!",
-                        25, h - 220);
-
-            } else if (collisionState ==
-                    TrafficVehicleSystem.CollisionType.NEAR_MISS) {
-
-                font.setColor(Color.YELLOW);
-                font.draw(
-                        batch,
-                        "WARNING: VEHICLE CLOSE!",
-                        25, h - 220);
-            }
+            font.setColor(Color.YELLOW);
+            font.draw(
+                    batch,
+                    "WARNING: VEHICLE CLOSE!",
+                    25, h - 220);
         }
 
         // BUS CONDITION MONITOR
