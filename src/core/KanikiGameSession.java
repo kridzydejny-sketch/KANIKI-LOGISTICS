@@ -1,5 +1,7 @@
+
 package core;
 
+import business.BusinessManagementSystem;
 import vehicle.YutongD14VehicleSystem;
 
 /**
@@ -10,6 +12,7 @@ import vehicle.YutongD14VehicleSystem;
 public final class KanikiGameSession {
 
     private final YutongD14VehicleSystem vehicleSystem;
+    private final BusinessManagementSystem businessSystem;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -19,6 +22,10 @@ public final class KanikiGameSession {
 
     public KanikiGameSession() {
         vehicleSystem = new YutongD14VehicleSystem();
+
+        // Starting company capital: 0 TZS.
+        // Capital can be added through the business system.
+        businessSystem = new BusinessManagementSystem(0.0);
 
         sessionStarted = false;
         paused = false;
@@ -117,5 +124,9 @@ public final class KanikiGameSession {
 
     public YutongD14VehicleSystem getVehicleSystem() {
         return vehicleSystem;
+    }
+
+    public BusinessManagementSystem getBusinessSystem() {
+        return businessSystem;
     }
 }
