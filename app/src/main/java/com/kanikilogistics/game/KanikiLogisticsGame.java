@@ -50,6 +50,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private ShapeRenderer shapes;
     private BitmapFont font;
     private Preferences prefs;
+    private GaragePanel garagePanel;
 
     private final KanikiGameSession session =
             new KanikiGameSession();
@@ -136,6 +137,8 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         steeringMode = prefs.getInteger(
                 "steeringMode", WHEEL);
+
+        garagePanel = new GaragePanel();
 
         if (steeringMode < WHEEL || steeringMode > TILT) {
             steeringMode = WHEEL;
@@ -330,6 +333,11 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         float w = Gdx.graphics.getWidth();
         float h = Gdx.graphics.getHeight();
+
+        if (garagePanel != null &&
+                garagePanel.handleTouchDown(x, y, w, h, vehicle)) {
+            return;
+        }
 
         if (x > w * 0.76f &&
                 y > h * 0.70f &&
@@ -611,6 +619,13 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         renderHud();
         renderControls();
+
+        if (garagePanel != null) {
+            garagePanel.render(
+                    batch, shapes, font, vehicle,
+                    Gdx.graphics.getWidth(),
+                    Gdx.graphics.getHeight());
+        }
     }
 
     private void renderBus() {
