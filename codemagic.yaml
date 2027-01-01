@@ -1,38 +1,39 @@
+
 workflows:
-android-debug:
-name: KANIKI LOGISTICS Android APK
-max_build_duration: 60
+  android-debug:
+    name: KANIKI LOGISTICS Android APK
+    max_build_duration: 60
 
-environment:
-  java: 17
+    environment:
+      java: 17
 
-scripts:
-  - name: Check Java and Gradle
-    script: |
-      java -version
-      gradle --version
+    scripts:
+      - name: Check Java and Gradle
+        script: |
+          java -version
+          gradle --version
 
-  - name: Diagnose Android Manifest
-    script: |
-      set +e
-      gradle :app:processDebugMainManifest --stacktrace --warning-mode all 2>&1 | tee manifest-log.txt
-      RESULT=${PIPESTATUS[0]}
-      if [ "$RESULT" -ne 0 ]; then
-        echo "MANIFEST_TASK_FAILED"
-        exit "$RESULT"
-      fi
+      - name: Diagnose Android Manifest
+        script: |
+          set +e
+          gradle :app:processDebugMainManifest --stacktrace --warning-mode all 2>&1 | tee manifest-log.txt
+          RESULT=${PIPESTATUS[0]}
+          if [ "$RESULT" -ne 0 ]; then
+            echo "MANIFEST_TASK_FAILED"
+            exit "$RESULT"
+          fi
 
-  - name: Build Android APK
-    script: |
-      set +e
-      gradle assembleDebug --stacktrace --warning-mode all 2>&1 | tee apk-build-log.txt
-      RESULT=${PIPESTATUS[0]}
-      if [ "$RESULT" -ne 0 ]; then
-        echo "APK_BUILD_FAILED"
-        exit "$RESULT"
-      fi
+      - name: Build Android APK
+        script: |
+          set +e
+          gradle assembleDebug --stacktrace --warning-mode all 2>&1 | tee apk-build-log.txt
+          RESULT=${PIPESTATUS[0]}
+          if [ "$RESULT" -ne 0 ]; then
+            echo "APK_BUILD_FAILED"
+            exit "$RESULT"
+          fi
 
-artifacts:
-  - app/build/outputs/apk/debug/*.apk
-  - manifest-log.txt
-  - apk-build-log.txt
+    artifacts:
+      - app/build/outputs/apk/debug/*.apk
+      - manifest-log.txt
+      - apk-build-log.txt
