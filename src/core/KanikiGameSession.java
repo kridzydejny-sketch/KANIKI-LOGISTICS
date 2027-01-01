@@ -16,6 +16,7 @@ import vehicle.YutongD14VehicleSystem;
 import vehicle.VehicleRoadConditionSystem;
 
 import world.TanzaniaWorld;
+import world.RouteTripSystem;
 
 public final class KanikiGameSession {
 
@@ -31,6 +32,7 @@ public final class KanikiGameSession {
     private final CarWashManagementSystem carWashSystem;
 
     private final TanzaniaWorld tanzaniaWorld;
+    private final RouteTripSystem tripSystem;
 
     private TanzaniaWorld.Route selectedRoute;
 
@@ -74,6 +76,7 @@ public final class KanikiGameSession {
                 vehicleSystem);
 
         tanzaniaWorld = new TanzaniaWorld();
+        tripSystem = new RouteTripSystem();
     }
 
     public synchronized boolean startSession() {
@@ -99,6 +102,11 @@ public final class KanikiGameSession {
                 0.25f);
 
         vehicleSystem.update(dt);
+
+        float speedKmh = Math.abs(
+                vehicleSystem.getState().getSpeedKmh());
+
+        tripSystem.update(dt, speedKmh);
 
         roadConditionSystem.removeSoldVehicleData();
     }
@@ -180,17 +188,23 @@ public final class KanikiGameSession {
         return carWashSystem;
     }
 
-    // TANZANIA WORLD AND ROUTES
+    // TANZANIA WORLD
 
     public TanzaniaWorld getTanzaniaWorld() {
         return tanzaniaWorld;
     }
+
+    // ROUTE SELECTION
 
     public synchronized boolean selectRoute(
             String fromCityId,
             String toCityId) {
 
         if (fromCityId == null || toCityId == null) {
+            return false;
+        }
+
+        if (tripSystem.isTripActive()) {
             return false;
         }
 
@@ -231,10 +245,36 @@ public final class KanikiGameSession {
     }
 
     public synchronized void clearSelectedRoute() {
-        selectedRoute = null;
+
+        if (!tripSystem.isTripActive()) {
+            selectedRoute = null;
+        }
     }
 
     public synchronized boolean hasSelectedRoute() {
         return selectedRoute != null;
+    }
+
+    // TRIP SYSTEM
+
+    public synchronized boolean startSelectedTrip() {
+
+        if (!sessionStarted || paused || closed) {
+            return false;
+        }
+
+        if (selectedRoute == null) {
+            return false;
+        }
+
+        return tripSystem.startTrip(selectedRoute);
+    }
+
+    public synchronized void cancelTrip() {
+        tripSystem.cancelTrip();
+    }
+
+    public RouteTripSystem getTripSystem() {
+        return tripSystem;
     }
 }
