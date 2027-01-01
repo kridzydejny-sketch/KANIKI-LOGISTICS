@@ -3,6 +3,7 @@ package core;
 
 import business.BusinessManagementSystem;
 import business.EmployeeManagementSystem;
+import business.FleetManagementSystem;
 import vehicle.YutongD14VehicleSystem;
 
 /**
@@ -15,6 +16,7 @@ public final class KanikiGameSession {
     private final YutongD14VehicleSystem vehicleSystem;
     private final BusinessManagementSystem businessSystem;
     private final EmployeeManagementSystem employeeSystem;
+    private final FleetManagementSystem fleetSystem;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -23,12 +25,20 @@ public final class KanikiGameSession {
     private double elapsedSeconds;
 
     public KanikiGameSession() {
+
         vehicleSystem = new YutongD14VehicleSystem();
 
-        businessSystem = new BusinessManagementSystem(0.0);
+        businessSystem =
+                new BusinessManagementSystem(0.0);
 
-        employeeSystem = new EmployeeManagementSystem(
-                businessSystem.getEconomy());
+        employeeSystem =
+                new EmployeeManagementSystem(
+                        businessSystem.getEconomy());
+
+        fleetSystem =
+                new FleetManagementSystem(
+                        businessSystem,
+                        employeeSystem);
 
         sessionStarted = false;
         paused = false;
@@ -37,7 +47,10 @@ public final class KanikiGameSession {
     }
 
     public synchronized boolean startSession() {
-        if (closed || sessionStarted) return false;
+
+        if (closed || sessionStarted) {
+            return false;
+        }
 
         sessionStarted = true;
         paused = false;
@@ -49,17 +62,27 @@ public final class KanikiGameSession {
     }
 
     public synchronized void update(float deltaSeconds) {
-        if (!sessionStarted || paused || closed) return;
-        if (deltaSeconds <= 0.0f) return;
+
+        if (!sessionStarted || paused || closed) {
+            return;
+        }
+
+        if (deltaSeconds <= 0.0f) {
+            return;
+        }
 
         float dt = Math.min(deltaSeconds, 0.25f);
 
         vehicleSystem.update(dt);
+
         elapsedSeconds += dt;
     }
 
     public synchronized void pauseSession() {
-        if (!sessionStarted || paused || closed) return;
+
+        if (!sessionStarted || paused || closed) {
+            return;
+        }
 
         paused = true;
 
@@ -68,7 +91,10 @@ public final class KanikiGameSession {
     }
 
     public synchronized void resumeSession() {
-        if (!sessionStarted || !paused || closed) return;
+
+        if (!sessionStarted || !paused || closed) {
+            return;
+        }
 
         paused = false;
 
@@ -77,10 +103,14 @@ public final class KanikiGameSession {
     }
 
     public synchronized void closeSession() {
-        if (closed) return;
+
+        if (closed) {
+            return;
+        }
 
         closed = true;
         paused = true;
+
         vehicleSystem.stopEngine();
 
         KanikiEventBus.publish(
@@ -113,5 +143,9 @@ public final class KanikiGameSession {
 
     public EmployeeManagementSystem getEmployeeSystem() {
         return employeeSystem;
+    }
+
+    public FleetManagementSystem getFleetSystem() {
+        return fleetSystem;
     }
 }
