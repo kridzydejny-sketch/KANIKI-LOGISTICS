@@ -3,7 +3,7 @@ package vehicle;
 
 /**
  * KANIKI LOGISTICS
- * VEHICLE MAINTENANCE AND WEAR SYSTEM
+ * GARAGE AND VEHICLE MAINTENANCE SYSTEM
  * Java 8 compatible.
  */
 public final class VehicleMaintenanceSystem {
@@ -24,22 +24,22 @@ public final class VehicleMaintenanceSystem {
 
     private final YutongD14State state;
 
-    private float lastOdometer;
     private float lastOilChangeKm;
     private float lastEngineServiceKm;
     private float lastBrakeInspectionKm;
     private float lastTyreInspectionKm;
     private float lastSuspensionInspectionKm;
 
-    private float oilLife = 100.0f;
+    private float oilLife = 100f;
 
-    private static final float OIL_INTERVAL = 10000.0f;
-    private static final float ENGINE_INTERVAL = 30000.0f;
-    private static final float BRAKE_INTERVAL = 10000.0f;
-    private static final float TYRE_INTERVAL = 12000.0f;
-    private static final float SUSPENSION_INTERVAL = 15000.0f;
+    private static final float OIL_INTERVAL = 10000f;
+    private static final float ENGINE_INTERVAL = 30000f;
+    private static final float BRAKE_INTERVAL = 10000f;
+    private static final float TYRE_INTERVAL = 12000f;
+    private static final float SUSPENSION_INTERVAL = 15000f;
 
     public VehicleMaintenanceSystem(YutongD14State state) {
+
         if (state == null) {
             throw new IllegalArgumentException(
                     "Vehicle state cannot be null");
@@ -47,17 +47,15 @@ public final class VehicleMaintenanceSystem {
 
         this.state = state;
 
-        lastOdometer = state.getOdometerKm();
-        lastOilChangeKm = lastOdometer;
-        lastEngineServiceKm = lastOdometer;
-        lastBrakeInspectionKm = lastOdometer;
-        lastTyreInspectionKm = lastOdometer;
-        lastSuspensionInspectionKm = lastOdometer;
+        float current = state.getOdometerKm();
+
+        lastOilChangeKm = current;
+        lastEngineServiceKm = current;
+        lastBrakeInspectionKm = current;
+        lastTyreInspectionKm = current;
+        lastSuspensionInspectionKm = current;
     }
 
-    /**
-     * Call once per vehicle update.
-     */
     public synchronized void update(
             float previousOdometer,
             float currentOdometer,
@@ -65,33 +63,24 @@ public final class VehicleMaintenanceSystem {
 
         if (Float.isNaN(currentOdometer)
                 || Float.isInfinite(currentOdometer)
-                || currentOdometer < 0.0f) {
+                || currentOdometer < 0f) {
             return;
         }
 
         float distance = currentOdometer - previousOdometer;
 
-        if (distance <= 0.0f) {
-            lastOdometer = currentOdometer;
-            return;
-        }
+        if (distance <= 0f) return;
 
-        float roadFactor = clamp(
-                roadWearFactor, 0.5f, 3.0f);
+        float factor = clamp(roadWearFactor, 0.5f, 3f);
 
-        // Gradual component wear per kilometre.
-        state.damageEngine(distance * 0.00012f * roadFactor);
-        state.damageBrakes(distance * 0.00018f * roadFactor);
-        state.damageTyres(distance * 0.00022f * roadFactor);
-        state.damageSuspension(distance * 0.00016f * roadFactor);
+        state.damageEngine(distance * 0.00012f * factor);
+        state.damageBrakes(distance * 0.00018f * factor);
+        state.damageTyres(distance * 0.00022f * factor);
+        state.damageSuspension(distance * 0.00016f * factor);
 
-        // Oil life decreases with mileage.
         oilLife = Math.max(
-                0.0f,
-                oilLife - distance * 100.0f / OIL_INTERVAL
-        );
-
-        lastOdometer = currentOdometer;
+                0f,
+                oilLife - distance * 100f / OIL_INTERVAL);
     }
 
     public synchronized ServiceStatus getServiceStatus(
@@ -99,39 +88,8 @@ public final class VehicleMaintenanceSystem {
 
         if (type == null) return ServiceStatus.NORMAL;
 
-        float current = state.getOdometerKm();
-        float elapsed;
-        float interval;
-
-        switch (type) {
-            case OIL_CHANGE:
-                elapsed = current - lastOilChangeKm;
-                interval = OIL_INTERVAL;
-                break;
-
-            case ENGINE_SERVICE:
-                elapsed = current - lastEngineServiceKm;
-                interval = ENGINE_INTERVAL;
-                break;
-
-            case BRAKE_INSPECTION:
-                elapsed = current - lastBrakeInspectionKm;
-                interval = BRAKE_INTERVAL;
-                break;
-
-            case TYRE_INSPECTION:
-                elapsed = current - lastTyreInspectionKm;
-                interval = TYRE_INTERVAL;
-                break;
-
-            case SUSPENSION_INSPECTION:
-                elapsed = current - lastSuspensionInspectionKm;
-                interval = SUSPENSION_INTERVAL;
-                break;
-
-            default:
-                return ServiceStatus.NORMAL;
-        }
+        float elapsed = getKilometresSinceService(type);
+        float interval = getInterval(type);
 
         if (elapsed >= interval) {
             return ServiceStatus.OVERDUE;
@@ -144,38 +102,83 @@ public final class VehicleMaintenanceSystem {
         return ServiceStatus.NORMAL;
     }
 
-    public synchronized boolean recordService(ServiceType type) {
+    /**
+     * Performs the selected service and restores
+     * the relevant vehicle component.
+     */
+    public synchronized boolean performService(ServiceType type) {
+
         if (type == null) return false;
 
         float current = state.getOdometerKm();
 
         switch (type) {
+
             case OIL_CHANGE:
+                oilLife = 100f;
                 lastOilChangeKm = current;
-                oilLife = 100.0f;
-                break;
+                return true;
 
             case ENGINE_SERVICE:
+                state.repairEngine(100f);
                 lastEngineServiceKm = current;
-                break;
+                return true;
 
             case BRAKE_INSPECTION:
+                state.repairBrakes(100f);
                 lastBrakeInspectionKm = current;
-                break;
+                return true;
 
             case TYRE_INSPECTION:
+                state.repairTyres(100f);
                 lastTyreInspectionKm = current;
-                break;
+                return true;
 
             case SUSPENSION_INSPECTION:
+                state.repairSuspension(100f);
                 lastSuspensionInspectionKm = current;
-                break;
+                return true;
 
             default:
                 return false;
         }
+    }
 
-        return true;
+    /**
+     * Records an inspection without repairing the component.
+     */
+    public synchronized boolean recordService(ServiceType type) {
+
+        if (type == null) return false;
+
+        float current = state.getOdometerKm();
+
+        switch (type) {
+
+            case OIL_CHANGE:
+                lastOilChangeKm = current;
+                oilLife = 100f;
+                return true;
+
+            case ENGINE_SERVICE:
+                lastEngineServiceKm = current;
+                return true;
+
+            case BRAKE_INSPECTION:
+                lastBrakeInspectionKm = current;
+                return true;
+
+            case TYRE_INSPECTION:
+                lastTyreInspectionKm = current;
+                return true;
+
+            case SUSPENSION_INSPECTION:
+                lastSuspensionInspectionKm = current;
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     public synchronized float getOilLife() {
@@ -185,11 +188,12 @@ public final class VehicleMaintenanceSystem {
     public synchronized float getKilometresSinceService(
             ServiceType type) {
 
-        if (type == null) return 0.0f;
+        if (type == null) return 0f;
 
         float current = state.getOdometerKm();
 
         switch (type) {
+
             case OIL_CHANGE:
                 return current - lastOilChangeKm;
 
@@ -206,44 +210,25 @@ public final class VehicleMaintenanceSystem {
                 return current - lastSuspensionInspectionKm;
 
             default:
-                return 0.0f;
+                return 0f;
         }
     }
 
     public synchronized float getKilometresUntilService(
             ServiceType type) {
 
-        if (type == null) return 0.0f;
-
-        float interval;
-
-        switch (type) {
-            case OIL_CHANGE:
-                interval = OIL_INTERVAL;
-                break;
-            case ENGINE_SERVICE:
-                interval = ENGINE_INTERVAL;
-                break;
-            case BRAKE_INSPECTION:
-                interval = BRAKE_INTERVAL;
-                break;
-            case TYRE_INSPECTION:
-                interval = TYRE_INTERVAL;
-                break;
-            case SUSPENSION_INSPECTION:
-                interval = SUSPENSION_INTERVAL;
-                break;
-            default:
-                return 0.0f;
-        }
+        if (type == null) return 0f;
 
         return Math.max(
-                0.0f,
-                interval - getKilometresSinceService(type));
+                0f,
+                getInterval(type) -
+                getKilometresSinceService(type));
     }
 
     public synchronized String getServiceMessage(
             ServiceType type) {
+
+        if (type == null) return "UNKNOWN SERVICE";
 
         ServiceStatus status = getServiceStatus(type);
 
@@ -256,6 +241,30 @@ public final class VehicleMaintenanceSystem {
         }
 
         return type.name() + " NORMAL";
+    }
+
+    private float getInterval(ServiceType type) {
+
+        switch (type) {
+
+            case OIL_CHANGE:
+                return OIL_INTERVAL;
+
+            case ENGINE_SERVICE:
+                return ENGINE_INTERVAL;
+
+            case BRAKE_INSPECTION:
+                return BRAKE_INTERVAL;
+
+            case TYRE_INSPECTION:
+                return TYRE_INTERVAL;
+
+            case SUSPENSION_INSPECTION:
+                return SUSPENSION_INTERVAL;
+
+            default:
+                return 0f;
+        }
     }
 
     private static float clamp(
