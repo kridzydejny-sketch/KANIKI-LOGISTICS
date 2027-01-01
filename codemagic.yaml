@@ -13,29 +13,35 @@ workflows:
           java -version
           gradle --version
 
-      - name: Build APK and Show Main Error
+      - name: Build Android APK
         script: |
-          set +e
-          gradle assembleDebug --stacktrace --warning-mode all --console=plain > apk-build-log.txt 2>&1
-          RESULT=$?
+          #!/usr/bin/env bash
+          set -o pipefail
+
+          echo "========== STARTING APK BUILD =========="
+          echo "Checking project files..."
+
+          ls -la
+          ls -la app
+
+          echo "========== RUNNING GRADLE =========="
+
+          gradle assembleDebug \
+            --stacktrace \
+            --warning-mode all \
+            --console=plain \
+            2>&1 | tee apk-build-log.txt
+
+          RESULT=${PIPESTATUS[0]}
 
           echo ""
-          echo "========== BUILD RESULT =========="
+          echo "========== FINAL BUILD STATUS =========="
 
           if [ "$RESULT" -eq 0 ]; then
             echo "APK_BUILD_SUCCESS"
           else
             echo "APK_BUILD_FAILED"
-            echo ""
-            echo "========== ERROR SUMMARY =========="
-
-            grep -n -i -E \
-              "What went wrong|Execution failed|Could not|Cannot|Unable to|Could not resolve|Could not find|has failed|error:|Caused by:|requires|Minimum supported|unsupported|not found|failed to" \
-              apk-build-log.txt | tail -60
-
-            echo ""
-            echo "========== LAST 80 LINES =========="
-            tail -80 apk-build-log.txt
+            echo "Gradle exit code: $RESULT"
           fi
 
           exit "$RESULT"
