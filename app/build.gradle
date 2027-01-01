@@ -1,3 +1,4 @@
+
 plugins {
     id 'com.android.application'
 }
@@ -36,6 +37,7 @@ android {
         release {
             minifyEnabled false
         }
+
         debug {
             applicationIdSuffix '.debug'
         }
@@ -56,10 +58,15 @@ tasks.register('copyAndroidNatives') {
         configurations.natives.files.each { jarFile ->
             def abi = null
 
-            if (jarFile.name.contains('natives-armeabi-v7a')) abi = 'armeabi-v7a'
-            if (jarFile.name.contains('natives-arm64-v8a')) abi = 'arm64-v8a'
-            if (jarFile.name.contains('natives-x86_64')) abi = 'x86_64'
-            if (jarFile.name.contains('natives-x86')) abi = 'x86'
+            if (jarFile.name.contains('natives-armeabi-v7a')) {
+                abi = 'armeabi-v7a'
+            } else if (jarFile.name.contains('natives-arm64-v8a')) {
+                abi = 'arm64-v8a'
+            } else if (jarFile.name.contains('natives-x86_64')) {
+                abi = 'x86_64'
+            } else if (jarFile.name.contains('natives-x86')) {
+                abi = 'x86'
+            }
 
             if (abi != null) {
                 copy {
