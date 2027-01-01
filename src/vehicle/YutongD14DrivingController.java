@@ -2,14 +2,8 @@
 package vehicle;
 
 /**
- * KANIKI LOGISTICS
- * YUTONG D14 DRIVING CONTROLLER
- *
- * Processes player driving inputs.
- * Java 8 compatible.
- *
- * Input values must be between 0.0 and 1.0,
- * except steering which ranges from -1.0 to 1.0.
+ * Driving input and movement controller for the Yutong D14.
+ * Positive speed means forward; negative speed means reverse.
  */
 public final class YutongD14DrivingController {
 
@@ -18,52 +12,50 @@ public final class YutongD14DrivingController {
     private float accelerator;
     private float brake;
     private float steering;
+    private float steeringAngle;
     private boolean handbrake;
 
-    private float steeringAngleDegrees;
-
-    private static final float ENGINE_ACCELERATION = 5.5f;
+    private static final float MAX_STEERING_ANGLE = 35.0f;
+    private static final float ENGINE_ACCELERATION = 3.0f;
     private static final float SERVICE_BRAKE_DECELERATION = 7.0f;
-    private static final float ENGINE_BRAKE_DECELERATION = 1.2f;
-    private static final float HANDBRAKE_DECELERATION = 4.5f;
-    private static final float MAX_STEERING_ANGLE = 28.0f;
+    private static final float HANDBRAKE_DECELERATION = 10.0f;
+    private static final float ROLLING_RESISTANCE = 0.12f;
 
-    public YutongD14DrivingController(YutongD14State vehicleState) {
-        if (vehicleState == null) {
-            throw new IllegalArgumentException(
-                    "Vehicle state cannot be null");
+    public YutongD14DrivingController(YutongD14State state) {
+        if (state == null) {
+            throw new IllegalArgumentException("Vehicle state cannot be null");
         }
-
-        state = vehicleState;
+        this.state = state;
     }
 
     public synchronized void setAccelerator(float value) {
-        accelerator = clamp01(value);
+        accelerator = clamp(value, 0.0f, 1.0f);
     }
 
     public synchronized void setBrake(float value) {
-        brake = clamp01(value);
+        brake = clamp(value, 0.0f, 1.0f);
     }
 
     public synchronized void setSteering(float value) {
-        steering = Math.max(-1.0f, Math.min(1.0f, value));
+        steering = clamp(value, -1.0f, 1.0f);
     }
 
-    public synchronized void setHandbrake(boolean engaged) {
-        handbrake = engaged;
+    public synchronized void setHandbrake(boolean active) {
+        handbrake = active;
     }
 
-    public synchronized float getSteeringAngleDegrees() {
-        return steeringAngleDegrees;
-    }
+    public synchronized void selectGear(int selectedGear) {
+        if (selectedGear < -1 || selectedGear > 6) return;
 
-    public synchronized void selectGear(int gear) {
-        state.setGear(gear);
+        // Direction changes must happen only after the bus stops.
+        if (Math.abs(state.getSpeedKmh()) > 1.0f) return;
+
+        state.setGear(selectedGear);
     }
 
     public synchronized boolean startEngine() {
-        if (state.getFuelLitres() <= 0.0f
-                || state.getEngineHealth() <= 0.0f) {
+        if (state.getFuelLitres() <= 0.0f ||
+            state.getEngineHealth() <= 0.0f) {
             return false;
         }
 
@@ -76,134 +68,108 @@ public final class YutongD14DrivingController {
         state.setEngineRunning(false);
     }
 
-    /**
-     * Call once per game frame.
-     * deltaSeconds is elapsed real time.
-     */
     public synchronized void update(float deltaSeconds) {
-
-        if (deltaSeconds <= 0.0f || deltaSeconds > 0.25f) {
+        if (deltaSeconds <= 0.0f || !state.canDrive()) {
+            steeringAngle = 0.0f;
             return;
         }
 
-        if (!state.canDrive()) {
-            steeringAngleDegrees = 0.0f;
-            return;
+        // Avoid unstable physics after a long pause or dropped frame.
+        float remaining = Math.min(deltaSeconds, 1.0f);
+
+        while (remaining > 0.0001f) {
+            float step = Math.min(remaining, 0.02f);
+            updateStep(step);
+            remaining -= step;
         }
 
+        state.updateSimulation(Math.min(deltaSeconds, 1.0f));
+    }
+
+    private void updateStep(float dt) {
         float speed = state.getSpeedKmh();
         int gear = state.getGear();
 
-        steeringAngleDegrees =
-                steering * MAX_STEERING_ANGLE;
+        steeringAngle = steering * MAX_STEERING_ANGLE;
 
-        if (gear == 0) {
-            accelerator = 0.0f;
-        }
+        // Steering becomes less sensitive at high speeds.
+        float steeringFactor = 1.0f - Math.min(
+            0.65f, Math.abs(speed) / 180.0f
+        );
+        steeringAngle *= steeringFactor;
 
-        if (gear == -1 && speed > 0.0f) {
-            speed = Math.max(
-                    0.0f,
-                    speed - SERVICE_BRAKE_DECELERATION * deltaSeconds
+        float brakeHealth = state.getBrakeHealth() / 100.0f;
+        float brakeEffectiveness = 0.25f + 0.75f * brakeHealth;
+
+        if (handbrake) {
+            speed = moveTowardZero(
+                speed,
+                HANDBRAKE_DECELERATION * dt
             );
-        } else if (gear >= 1 && speed < 0.0f) {
-            speed = Math.min(
-                    0.0f,
-                    speed + SERVICE_BRAKE_DECELERATION * deltaSeconds
-            );
-        } else if (gear >= 1 && accelerator > 0.0f) {
-
-            float gearFactor = 1.0f / (1.0f + gear * 0.08f);
-
-            speed += ENGINE_ACCELERATION
-                    * accelerator
-                    * gearFactor
-                    * deltaSeconds;
-
-        } else if (gear == -1 && accelerator > 0.0f) {
-
-            speed -= ENGINE_ACCELERATION
-                    * 0.55f
-                    * accelerator
-                    * deltaSeconds;
+            state.setSpeedKmh(speed);
+            return;
         }
 
         if (brake > 0.0f) {
-            float deceleration =
-                    SERVICE_BRAKE_DECELERATION * brake;
-
-            if (speed > 0.0f) {
-                speed = Math.max(
-                        0.0f,
-                        speed - deceleration * deltaSeconds
-                );
-            } else if (speed < 0.0f) {
-                speed = Math.min(
-                        0.0f,
-                        speed + deceleration * deltaSeconds
-                );
-            }
-        }
-
-        if (handbrake) {
-            float deceleration =
-                    HANDBRAKE_DECELERATION * deltaSeconds;
-
-            if (speed > 0.0f) {
-                speed = Math.max(0.0f, speed - deceleration);
-            } else if (speed < 0.0f) {
-                speed = Math.min(0.0f, speed + deceleration);
-            }
-        }
-
-        if (accelerator <= 0.0f && brake <= 0.0f
-                && !handbrake) {
-
-            if (speed > 0.0f) {
-                speed = Math.max(
-                        0.0f,
-                        speed - ENGINE_BRAKE_DECELERATION
-                                * deltaSeconds
-                );
-            } else if (speed < 0.0f) {
-                speed = Math.min(
-                        0.0f,
-                        speed + ENGINE_BRAKE_DECELERATION
-                                * deltaSeconds
-                );
-            }
-        }
-
-        speed = Math.max(
-                -YutongD14Config.REVERSE_MAX_SPEED_KMH,
-                Math.min(YutongD14Config.MAX_SPEED_KMH, speed)
-        );
-
-        if (state.getBrakeHealth() < 20.0f) {
-            speed = Math.max(
-                    0.0f,
-                    speed - 1.5f * deltaSeconds
+            speed = moveTowardZero(
+                speed,
+                SERVICE_BRAKE_DECELERATION
+                    * brakeEffectiveness * brake * dt
             );
+        } else {
+            // Forward gears accelerate forward.
+            if (gear >= 1 && accelerator > 0.0f && speed >= -0.1f) {
+                float gearFactor = 1.0f - (gear - 1) * 0.07f;
+                float enginePower = ENGINE_ACCELERATION
+                    * Math.max(0.45f, gearFactor);
+
+                speed += enginePower * accelerator * dt;
+            }
+            // Reverse gear accelerates backwards.
+            else if (gear == -1 && accelerator > 0.0f && speed <= 0.1f) {
+                speed -= ENGINE_ACCELERATION
+                    * 0.55f * accelerator * dt;
+            }
+
+            // Neutral and coasting allow gradual speed loss.
+            if (accelerator <= 0.0f || gear == 0) {
+                speed = moveTowardZero(
+                    speed,
+                    ROLLING_RESISTANCE * dt
+                );
+            }
         }
 
-        state.setSpeedKmh(Math.abs(speed));
-
-        float rpm = YutongD14Config.IDLE_RPM
-                + accelerator * 1500.0f;
-
-        if (speed > 0.0f) {
-            rpm += speed * 5.0f;
-        }
-
-        state.setEngineRpm(Math.min(
-                YutongD14Config.MAX_ENGINE_RPM,
-                rpm
-        ));
-
-        state.updateSimulation(deltaSeconds);
+        state.setSpeedKmh(speed);
     }
 
-    private static float clamp01(float value) {
-        return Math.max(0.0f, Math.min(1.0f, value));
+    private static float moveTowardZero(float value, float amount) {
+        if (value > 0.0f) return Math.max(0.0f, value - amount);
+        if (value < 0.0f) return Math.min(0.0f, value + amount);
+        return 0.0f;
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    public synchronized float getSteeringAngle() {
+        return steeringAngle;
+    }
+
+    public synchronized float getAccelerator() {
+        return accelerator;
+    }
+
+    public synchronized float getBrake() {
+        return brake;
+    }
+
+    public synchronized float getSteering() {
+        return steering;
+    }
+
+    public synchronized boolean isHandbrakeActive() {
+        return handbrake;
     }
 }
