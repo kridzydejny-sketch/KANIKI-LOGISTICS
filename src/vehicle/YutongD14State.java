@@ -1,164 +1,84 @@
+     
 
 package vehicle;
 
-/**
- * KANIKI LOGISTICS
- * YUTONG D14 VEHICLE STATE
- *
- * Central runtime state for the Yutong D14.
- * Java 8 compatible.
- */
+/** Central runtime state for the Yutong D14. Java 8 compatible. */
 public final class YutongD14State {
-
-    private float speedKmh;
-    private float engineRpm;
+    private float speedKmh, engineRpm;
     private int gear;
-
-    private float fuelLitres;
-    private float engineHealth;
-    private float brakeHealth;
-    private float tyreHealth;
-    private float suspensionHealth;
-
-    private float odometerKm;
-    private float tripKm;
-
+    private float fuelLitres, engineHealth, brakeHealth, tyreHealth, suspensionHealth;
+    private float odometerKm, tripKm;
     private boolean engineRunning;
 
     public YutongD14State() {
         speedKmh = 0.0f;
         engineRpm = YutongD14Config.IDLE_RPM;
         gear = 0;
-
         fuelLitres = YutongD14Config.INITIAL_FUEL_LITRES;
-
-        engineHealth = 100.0f;
-        brakeHealth = 100.0f;
-        tyreHealth = 100.0f;
-        suspensionHealth = 100.0f;
-
-        odometerKm = 0.0f;
-        tripKm = 0.0f;
-
+        engineHealth = brakeHealth = tyreHealth = suspensionHealth = 100.0f;
+        odometerKm = tripKm = 0.0f;
         engineRunning = false;
     }
 
-    public synchronized float getSpeedKmh() {
-        return speedKmh;
-    }
-
-    public synchronized float getEngineRpm() {
-        return engineRpm;
-    }
-
-    public synchronized int getGear() {
-        return gear;
-    }
-
-    public synchronized float getFuelLitres() {
-        return fuelLitres;
-    }
-
-    public synchronized float getEngineHealth() {
-        return engineHealth;
-    }
-
-    public synchronized float getBrakeHealth() {
-        return brakeHealth;
-    }
-
-    public synchronized float getTyreHealth() {
-        return tyreHealth;
-    }
-
-    public synchronized float getSuspensionHealth() {
-        return suspensionHealth;
-    }
-
-    public synchronized float getOdometerKm() {
-        return odometerKm;
-    }
-
-    public synchronized float getTripKm() {
-        return tripKm;
-    }
-
-    public synchronized boolean isEngineRunning() {
-        return engineRunning;
-    }
+    public synchronized float getSpeedKmh() { return speedKmh; }
+    public synchronized float getEngineRpm() { return engineRpm; }
+    public synchronized int getGear() { return gear; }
+    public synchronized float getFuelLitres() { return fuelLitres; }
+    public synchronized float getEngineHealth() { return engineHealth; }
+    public synchronized float getBrakeHealth() { return brakeHealth; }
+    public synchronized float getTyreHealth() { return tyreHealth; }
+    public synchronized float getSuspensionHealth() { return suspensionHealth; }
+    public synchronized float getOdometerKm() { return odometerKm; }
+    public synchronized float getTripKm() { return tripKm; }
+    public synchronized boolean isEngineRunning() { return engineRunning; }
 
     public synchronized boolean canDrive() {
-        return engineRunning
-                && fuelLitres > 0.0f
-                && engineHealth > 0.0f;
+        return engineRunning && fuelLitres > 0.0f && engineHealth > 0.0f;
     }
 
     public synchronized void setEngineRunning(boolean running) {
-
-        if (running && fuelLitres > 0.0f
-                && engineHealth > 0.0f) {
-
+        if (running && fuelLitres > 0.0f && engineHealth > 0.0f) {
             engineRunning = true;
             engineRpm = YutongD14Config.IDLE_RPM;
-
         } else {
-
             engineRunning = false;
             speedKmh = 0.0f;
             engineRpm = 0.0f;
         }
     }
 
+    /** Positive speed = forward; negative speed = reverse. */
     public synchronized void setSpeedKmh(float speed) {
-
         if (!canDrive()) {
             speedKmh = 0.0f;
             return;
         }
-
         speedKmh = YutongD14Config.clamp(
-                Math.abs(speed),
-                0.0f,
-                YutongD14Config.MAX_SPEED_KMH
+            speed,
+            -YutongD14Config.REVERSE_MAX_SPEED_KMH,
+            YutongD14Config.MAX_SPEED_KMH
         );
     }
 
     public synchronized void setEngineRpm(float rpm) {
-
         if (!engineRunning) {
             engineRpm = 0.0f;
             return;
         }
-
         engineRpm = YutongD14Config.clamp(
-                rpm,
-                0.0f,
-                YutongD14Config.MAX_ENGINE_RPM
+            rpm, 0.0f, YutongD14Config.MAX_ENGINE_RPM
         );
     }
 
     public synchronized void setGear(int selectedGear) {
-
-        if (selectedGear < -1 || selectedGear > 6) {
-            return;
-        }
-
-        if (Math.abs(speedKmh) > 2.0f
-                && selectedGear != gear) {
-            return;
-        }
-
+        if (selectedGear < -1 || selectedGear > 6) return;
+        if (Math.abs(speedKmh) > 2.0f && selectedGear != gear) return;
         gear = selectedGear;
     }
 
     public synchronized void consumeFuel(float litres) {
-
-        if (litres <= 0.0f) {
-            return;
-        }
-
+        if (litres <= 0.0f) return;
         fuelLitres = Math.max(0.0f, fuelLitres - litres);
-
         if (fuelLitres <= 0.0f) {
             engineRunning = false;
             speedKmh = 0.0f;
@@ -167,28 +87,17 @@ public final class YutongD14State {
     }
 
     public synchronized float refuel(float litres) {
-
-        if (litres <= 0.0f) {
-            return 0.0f;
-        }
-
-        float availableCapacity =
-                YutongD14Config.FUEL_CAPACITY_LITRES
-                        - fuelLitres;
-
+        if (litres <= 0.0f) return 0.0f;
         float accepted = Math.min(
-                litres,
-                Math.max(0.0f, availableCapacity)
+            litres,
+            Math.max(0.0f, YutongD14Config.FUEL_CAPACITY_LITRES - fuelLitres)
         );
-
         fuelLitres += accepted;
-
         return accepted;
     }
 
     public synchronized void damageEngine(float amount) {
         engineHealth = reduceHealth(engineHealth, amount);
-
         if (engineHealth <= 0.0f) {
             engineRunning = false;
             speedKmh = 0.0f;
@@ -205,15 +114,11 @@ public final class YutongD14State {
     }
 
     public synchronized void damageSuspension(float amount) {
-        suspensionHealth =
-                reduceHealth(suspensionHealth, amount);
+        suspensionHealth = reduceHealth(suspensionHealth, amount);
     }
 
     public synchronized void repairAll() {
-        engineHealth = 100.0f;
-        brakeHealth = 100.0f;
-        tyreHealth = 100.0f;
-        suspensionHealth = 100.0f;
+        engineHealth = brakeHealth = tyreHealth = suspensionHealth = 100.0f;
     }
 
     public synchronized void repairEngine(float amount) {
@@ -229,45 +134,24 @@ public final class YutongD14State {
     }
 
     public synchronized void repairSuspension(float amount) {
-        suspensionHealth =
-                restoreHealth(suspensionHealth, amount);
+        suspensionHealth = restoreHealth(suspensionHealth, amount);
     }
 
-    /**
-     * Updates mileage and fuel consumption.
-     * Call from the game loop with elapsed seconds.
-     */
-    public synchronized void updateSimulation(
-            float deltaSeconds) {
-
-        if (!engineRunning || deltaSeconds <= 0.0f) {
-            return;
-        }
+    /** Mileage and fuel use count both forward and reverse travel. */
+    public synchronized void updateSimulation(float deltaSeconds) {
+        if (!engineRunning || deltaSeconds <= 0.0f) return;
 
         float hours = deltaSeconds / 3600.0f;
-
-        float distance =
-                speedKmh * hours;
+        float absoluteSpeed = Math.abs(speedKmh);
+        float distance = absoluteSpeed * hours;
 
         odometerKm += distance;
         tripKm += distance;
 
-        float fuelUsed;
-
-        if (speedKmh > 1.0f) {
-
-            float consumption =
-                    YutongD14Config.FUEL_LITRES_PER_100KM_BASE
-                            * (speedKmh / 100.0f);
-
-            fuelUsed = consumption * hours;
-
-        } else {
-
-            fuelUsed =
-                    YutongD14Config.FUEL_LITRES_PER_HOUR_IDLE
-                            * hours;
-        }
+        float fuelUsed = absoluteSpeed > 1.0f
+            ? YutongD14Config.FUEL_LITRES_PER_100KM_BASE
+                * (absoluteSpeed / 100.0f) * hours
+            : YutongD14Config.FUEL_LITRES_PER_HOUR_IDLE * hours;
 
         consumeFuel(fuelUsed);
     }
@@ -276,25 +160,11 @@ public final class YutongD14State {
         tripKm = 0.0f;
     }
 
-    private static float reduceHealth(
-            float current,
-            float amount) {
-
-        if (amount <= 0.0f) {
-            return current;
-        }
-
-        return Math.max(0.0f, current - amount);
+    private static float reduceHealth(float current, float amount) {
+        return amount <= 0.0f ? current : Math.max(0.0f, current - amount);
     }
 
-    private static float restoreHealth(
-            float current,
-            float amount) {
-
-        if (amount <= 0.0f) {
-            return current;
-        }
-
-        return Math.min(100.0f, current + amount);
+    private static float restoreHealth(float current, float amount) {
+        return amount <= 0.0f ? current : Math.min(100.0f, current + amount);
     }
 }
