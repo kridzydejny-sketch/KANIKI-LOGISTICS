@@ -6,6 +6,7 @@ import business.EmployeeManagementSystem;
 import business.FleetManagementSystem;
 import business.VehicleDealershipSystem;
 import business.GarageManagementSystem;
+import business.PlayerVehicleGarageSystem;
 import business.FuelStationManagementSystem;
 import business.CarWashManagementSystem;
 
@@ -25,6 +26,7 @@ public final class KanikiGameSession {
     private final FleetManagementSystem fleetSystem;
     private final VehicleDealershipSystem dealershipSystem;
     private final GarageManagementSystem garageSystem;
+    private final PlayerVehicleGarageSystem playerGarageSystem;
     private final FuelStationManagementSystem fuelStationSystem;
     private final VehicleRoadConditionSystem roadConditionSystem;
     private final CarWashManagementSystem carWashSystem;
@@ -58,6 +60,11 @@ public final class KanikiGameSession {
                         fleetSystem,
                         businessSystem.getEconomy());
 
+        playerGarageSystem =
+                new PlayerVehicleGarageSystem(
+                        vehicleSystem,
+                        businessSystem.getEconomy());
+
         fuelStationSystem =
                 new FuelStationManagementSystem(
                         businessSystem.getEconomy());
@@ -65,8 +72,6 @@ public final class KanikiGameSession {
         roadConditionSystem =
                 new VehicleRoadConditionSystem(fleetSystem);
 
-        // Player's Yutong D14 and company fleet
-        // now connect to the same Car Wash business.
         carWashSystem =
                 new CarWashManagementSystem(
                         fleetSystem,
@@ -189,6 +194,10 @@ public final class KanikiGameSession {
 
     public GarageManagementSystem getGarageSystem() {
         return garageSystem;
+    }
+
+    public PlayerVehicleGarageSystem getPlayerGarageSystem() {
+        return playerGarageSystem;
     }
 
     public FuelStationManagementSystem getFuelStationSystem() {
