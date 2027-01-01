@@ -7,9 +7,9 @@ import world.RoadEnvironmentSystem;
  * KANIKI LOGISTICS
  * YUTONG D14 - CENTRAL VEHICLE SYSTEM
  *
- * Coordinates driving, vehicle state, dynamics,
- * road conditions, hazards, dashboard, lighting
- * and passenger services.
+ * Integrates driving, dynamics, road conditions,
+ * vehicle maintenance, component wear, hazards,
+ * dashboard, lighting and passenger services.
  *
  * Java 8 compatible.
  */
@@ -20,9 +20,8 @@ public final class YutongD14VehicleSystem {
     private final YutongD14VehicleDynamics dynamics;
     private final BusLightingCustomization lighting;
     private final PassengerServiceSystem passengerService;
-
-    // Dedicated environment for the player's Yutong D14.
     private final RoadEnvironmentSystem roadEnvironment;
+    private final VehicleMaintenanceSystem maintenanceSystem;
 
     private boolean initialized;
     private float engineTemperatureC;
@@ -34,6 +33,8 @@ public final class YutongD14VehicleSystem {
         lighting = new BusLightingCustomization();
         passengerService = new PassengerServiceSystem();
         roadEnvironment = new RoadEnvironmentSystem();
+
+        maintenanceSystem = new VehicleMaintenanceSystem(state);
 
         engineTemperatureC = 25.0f;
         initialized = true;
@@ -50,6 +51,8 @@ public final class YutongD14VehicleSystem {
 
         float dt = Math.min(deltaSeconds, 0.25f);
 
+        float previousOdometer = state.getOdometerKm();
+
         drivingController.update(dt);
 
         dynamics.setDrivingInputs(
@@ -63,13 +66,42 @@ public final class YutongD14VehicleSystem {
             state.getSuspensionHealth()
         );
 
-        // Update the same road environment used by the player's bus.
         roadEnvironment.update(
             Math.abs(state.getSpeedKmh()),
             dt
         );
 
+        maintenanceSystem.update(
+            previousOdometer,
+            state.getOdometerKm(),
+            getRoadWearFactor()
+        );
+
         updateEngineTemperature(dt);
+    }
+
+    private float getRoadWearFactor() {
+        RoadEnvironmentSystem.Surface surface =
+            roadEnvironment.getSurface();
+
+        if (surface == null) {
+            return 1.0f;
+        }
+
+        switch (surface) {
+            case GRAVEL:
+                return 1.4f;
+
+            case DIRT:
+                return 1.7f;
+
+            case MUD:
+                return 2.0f;
+
+            case ASPHALT:
+            default:
+                return 1.0f;
+        }
     }
 
     private void updateEngineTemperature(float dt) {
@@ -166,6 +198,46 @@ public final class YutongD14VehicleSystem {
         roadEnvironment.washVehicle();
     }
 
+    // VEHICLE MAINTENANCE
+
+    public VehicleMaintenanceSystem getMaintenanceSystem() {
+        return maintenanceSystem;
+    }
+
+    public float getOilLife() {
+        return maintenanceSystem.getOilLife();
+    }
+
+    public VehicleMaintenanceSystem.ServiceStatus getOilServiceStatus() {
+        return maintenanceSystem.getServiceStatus(
+            VehicleMaintenanceSystem.ServiceType.OIL_CHANGE
+        );
+    }
+
+    public VehicleMaintenanceSystem.ServiceStatus getEngineServiceStatus() {
+        return maintenanceSystem.getServiceStatus(
+            VehicleMaintenanceSystem.ServiceType.ENGINE_SERVICE
+        );
+    }
+
+    public VehicleMaintenanceSystem.ServiceStatus getBrakeServiceStatus() {
+        return maintenanceSystem.getServiceStatus(
+            VehicleMaintenanceSystem.ServiceType.BRAKE_INSPECTION
+        );
+    }
+
+    public VehicleMaintenanceSystem.ServiceStatus getTyreServiceStatus() {
+        return maintenanceSystem.getServiceStatus(
+            VehicleMaintenanceSystem.ServiceType.TYRE_INSPECTION
+        );
+    }
+
+    public VehicleMaintenanceSystem.ServiceStatus getSuspensionServiceStatus() {
+        return maintenanceSystem.getServiceStatus(
+            VehicleMaintenanceSystem.ServiceType.SUSPENSION_INSPECTION
+        );
+    }
+
     // ROAD HAZARDS
 
     public RoadHazardSystem.HazardResponse evaluateHazard(
@@ -177,9 +249,6 @@ public final class YutongD14VehicleSystem {
         );
     }
 
-    /**
-     * Call once when the bus physically hits a hazard.
-     */
     public synchronized void applyHazardImpact(
             RoadHazardSystem.Hazard hazard) {
 
