@@ -1,4 +1,3 @@
-
 package business;
 
 import java.util.ArrayList;
@@ -7,19 +6,23 @@ import java.util.List;
 
 /**
  * KANIKI LOGISTICS
- * Vehicle Service and Business Economy
+ * Business Economy and Vehicle Services
  * Java 8 compatible.
  *
- * Logical business simulation.
- * Actual 3D buildings, pumps, mechanics and wash equipment
- * require a separate ITsMagic engine integration.
+ * Financial logic only. Not yet connected to 3D engine.
  */
 public class VehicleServiceEconomy {
 
     public enum TransactionType {
+        CAPITAL_INJECTION,
         FUEL_PURCHASE,
+        FUEL_STOCK_PURCHASE,
+        FUEL_SALE,
         GARAGE_REPAIR,
-        CAR_WASH
+        GARAGE_SERVICE_INCOME,
+        CAR_WASH_EXPENSE,
+        CAR_WASH_INCOME,
+        OTHER_OPERATING_INCOME
     }
 
     public enum FuelType {
@@ -49,15 +52,17 @@ public class VehicleServiceEconomy {
         private final TransactionType type;
         private final String description;
         private final double amount;
+        private final boolean income;
         private final long timestamp;
 
         private Transaction(long id, TransactionType type,
                             String description, double amount,
-                            long timestamp) {
+                            boolean income, long timestamp) {
             this.id = id;
             this.type = type;
             this.description = description;
             this.amount = amount;
+            this.income = income;
             this.timestamp = timestamp;
         }
 
@@ -65,18 +70,27 @@ public class VehicleServiceEconomy {
         public TransactionType getType() { return type; }
         public String getDescription() { return description; }
         public double getAmount() { return amount; }
+        public boolean isIncome() { return income; }
         public long getTimestamp() { return timestamp; }
     }
 
     private final List<Transaction> transactions =
             new ArrayList<Transaction>();
 
-    private double companyCash = 0;
-    private double totalIncome = 0;
-    private double totalExpenses = 0;
+    private double companyCash;
+    private double openingCapital;
+    private double additionalCapital;
+    private double operatingIncome;
+    private double operatingExpenses;
 
-    private double dieselPricePerLitre = 3200;
-    private double petrolPricePerLitre = 3100;
+    private double dieselSellingPrice = 3200;
+    private double petrolSellingPrice = 3100;
+
+    private double dieselStockCost = 0;
+    private double petrolStockCost = 0;
+
+    private double dieselStockLitres = 0;
+    private double petrolStockLitres = 0;
 
     private double exteriorWashPrice = 15000;
     private double interiorWashPrice = 20000;
@@ -98,49 +112,140 @@ public class VehicleServiceEconomy {
             throw new IllegalArgumentException(
                     "Starting cash cannot be negative");
         }
+
         companyCash = startingCash;
+        openingCapital = startingCash;
     }
 
-    // ---------------- FUEL STATION ----------------
+    // ----------- CAPITAL -----------
+
+    public void addCompanyCapital(double amount) {
+        if (!isValidAmount(amount)) return;
+
+        companyCash += amount;
+        additionalCapital += amount;
+
+        record(TransactionType.CAPITAL_INJECTION,
+                "Additional company capital", amount, false);
+    }
+
+    // ----------- FUEL PRICES -----------
+
+    public void setDieselPrice(double price) {
+        if (price > 0) dieselSellingPrice = price;
+    }
+
+    public void setPetrolPrice(double price) {
+        if (price > 0) petrolSellingPrice = price;
+    }
+
+    public void setFuelStockCost(FuelType type, double costPerLitre) {
+        if (type == null || costPerLitre <= 0) return;
+
+        if (type == FuelType.DIESEL) {
+            dieselStockCost = costPerLitre;
+        } else {
+            petrolStockCost = costPerLitre;
+        }
+    }
+
+    public double getDieselPrice() {
+        return dieselSellingPrice;
+    }
+
+    public double getPetrolPrice() {
+        return petrolSellingPrice;
+    }
+
+    // ----------- COMPANY VEHICLE FUEL -----------
 
     public boolean buyFuel(FuelType type, double litres) {
-        if (type == null || litres <= 0) return false;
+        if (type == null || !isValidAmount(litres)) return false;
 
         double price = type == FuelType.DIESEL
-                ? dieselPricePerLitre
-                : petrolPricePerLitre;
+                ? dieselSellingPrice : petrolSellingPrice;
 
         double cost = price * litres;
 
         if (!canAfford(cost)) return false;
 
         companyCash -= cost;
-        totalExpenses += cost;
+        operatingExpenses += cost;
 
         record(TransactionType.FUEL_PURCHASE,
-                type.name() + " " + litres + " litres",
-                cost);
+                "Company vehicle fuel: " + type.name()
+                + ", " + litres + " litres", cost, false);
 
         return true;
     }
 
-    public void setDieselPrice(double price) {
-        if (price > 0) dieselPricePerLitre = price;
+    // ----------- FUEL STATION STOCK -----------
+
+    public boolean restockFuel(FuelType type, double litres) {
+        if (type == null || !isValidAmount(litres)) return false;
+
+        double costPerLitre = type == FuelType.DIESEL
+                ? dieselStockCost : petrolStockCost;
+
+        if (costPerLitre <= 0) return false;
+
+        double cost = costPerLitre * litres;
+
+        if (!canAfford(cost)) return false;
+
+        companyCash -= cost;
+        operatingExpenses += cost;
+
+        if (type == FuelType.DIESEL) {
+            dieselStockLitres += litres;
+        } else {
+            petrolStockLitres += litres;
+        }
+
+        record(TransactionType.FUEL_STOCK_PURCHASE,
+                "Fuel station stock: " + type.name()
+                + ", " + litres + " litres", cost, false);
+
+        return true;
     }
 
-    public void setPetrolPrice(double price) {
-        if (price > 0) petrolPricePerLitre = price;
+    public boolean sellFuel(FuelType type, double litres) {
+        if (type == null || !isValidAmount(litres)) return false;
+
+        double stock = type == FuelType.DIESEL
+                ? dieselStockLitres : petrolStockLitres;
+
+        if (stock < litres) return false;
+
+        double price = type == FuelType.DIESEL
+                ? dieselSellingPrice : petrolSellingPrice;
+
+        double revenue = price * litres;
+
+        if (type == FuelType.DIESEL) {
+            dieselStockLitres -= litres;
+        } else {
+            petrolStockLitres -= litres;
+        }
+
+        companyCash += revenue;
+        operatingIncome += revenue;
+
+        record(TransactionType.FUEL_SALE,
+                "Fuel sold: " + type.name()
+                + ", " + litres + " litres", revenue, true);
+
+        return true;
     }
 
-    public double getDieselPrice() {
-        return dieselPricePerLitre;
+    public double getFuelStock(FuelType type) {
+        if (type == null) return 0;
+
+        return type == FuelType.DIESEL
+                ? dieselStockLitres : petrolStockLitres;
     }
 
-    public double getPetrolPrice() {
-        return petrolPricePerLitre;
-    }
-
-    // ---------------- GARAGE ----------------
+    // ----------- GARAGE EXPENSES -----------
 
     public boolean repairVehicle(RepairType type) {
         if (type == null) return false;
@@ -173,15 +278,8 @@ public class VehicleServiceEconomy {
                 return false;
         }
 
-        if (!canAfford(cost)) return false;
-
-        companyCash -= cost;
-        totalExpenses += cost;
-
-        record(TransactionType.GARAGE_REPAIR,
+        return payExpense(TransactionType.GARAGE_REPAIR,
                 type.name(), cost);
-
-        return true;
     }
 
     public void setRepairPrice(RepairType type, double price) {
@@ -212,7 +310,16 @@ public class VehicleServiceEconomy {
         }
     }
 
-    // ---------------- CAR WASH ----------------
+    // ----------- GARAGE CUSTOMER INCOME -----------
+
+    public boolean receiveGaragePayment(String description,
+                                        double amount) {
+        return receiveIncome(
+                TransactionType.GARAGE_SERVICE_INCOME,
+                description, amount);
+    }
+
+    // ----------- CAR WASH -----------
 
     public boolean washVehicle(WashType type) {
         if (type == null) return false;
@@ -236,15 +343,15 @@ public class VehicleServiceEconomy {
                 return false;
         }
 
-        if (!canAfford(cost)) return false;
+        return payExpense(TransactionType.CAR_WASH_EXPENSE,
+                "Company vehicle wash: " + type.name(), cost);
+    }
 
-        companyCash -= cost;
-        totalExpenses += cost;
-
-        record(TransactionType.CAR_WASH,
-                type.name(), cost);
-
-        return true;
+    public boolean receiveWashPayment(String description,
+                                      double amount) {
+        return receiveIncome(
+                TransactionType.CAR_WASH_INCOME,
+                description, amount);
     }
 
     public void setWashPrice(WashType type, double price) {
@@ -266,59 +373,96 @@ public class VehicleServiceEconomy {
         }
     }
 
-    // ---------------- COMPANY FINANCES ----------------
+    // ----------- OTHER BUSINESS INCOME -----------
 
-    public void addCompanyCapital(double amount) {
-        if (amount <= 0) return;
-
-        companyCash += amount;
-        totalIncome += amount;
-
-        record(TransactionType.GARAGE_REPAIR,
-                "Company capital added", -amount);
+    public boolean receiveOtherIncome(String description,
+                                      double amount) {
+        return receiveIncome(
+                TransactionType.OTHER_OPERATING_INCOME,
+                description, amount);
     }
 
-    public void receiveIncome(String description, double amount) {
-        if (amount <= 0) return;
+    private boolean receiveIncome(TransactionType type,
+                                  String description,
+                                  double amount) {
+        if (!isValidAmount(amount)) return false;
 
         companyCash += amount;
-        totalIncome += amount;
+        operatingIncome += amount;
 
-        record(TransactionType.CAR_WASH,
-                description, -amount);
+        record(type, description, amount, true);
+        return true;
+    }
+
+    private boolean payExpense(TransactionType type,
+                               String description,
+                               double amount) {
+        if (!isValidAmount(amount) || !canAfford(amount)) {
+            return false;
+        }
+
+        companyCash -= amount;
+        operatingExpenses += amount;
+
+        record(type, description, amount, false);
+        return true;
+    }
+
+    private boolean isValidAmount(double amount) {
+        return !Double.isNaN(amount)
+                && !Double.isInfinite(amount)
+                && amount > 0;
     }
 
     private boolean canAfford(double amount) {
-        return amount >= 0 && companyCash >= amount;
+        return amount >= 0
+                && !Double.isNaN(amount)
+                && !Double.isInfinite(amount)
+                && companyCash >= amount;
     }
 
     private void record(TransactionType type,
-                        String description, double amount) {
+                        String description,
+                        double amount,
+                        boolean income) {
         transactions.add(new Transaction(
                 nextTransactionId++,
                 type,
-                description,
+                description == null ? "" : description,
                 amount,
+                income,
                 System.currentTimeMillis()
         ));
     }
 
-    // ---------------- REPORTS ----------------
+    // ----------- FINANCIAL REPORTS -----------
 
     public double getCompanyCash() {
         return companyCash;
     }
 
+    public double getOpeningCapital() {
+        return openingCapital;
+    }
+
+    public double getAdditionalCapital() {
+        return additionalCapital;
+    }
+
+    public double getTotalCapital() {
+        return openingCapital + additionalCapital;
+    }
+
     public double getTotalIncome() {
-        return totalIncome;
+        return operatingIncome;
     }
 
     public double getTotalExpenses() {
-        return totalExpenses;
+        return operatingExpenses;
     }
 
     public double getNetProfit() {
-        return totalIncome - totalExpenses;
+        return operatingIncome - operatingExpenses;
     }
 
     public int getTransactionCount() {
