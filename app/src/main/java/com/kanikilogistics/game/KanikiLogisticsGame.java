@@ -57,7 +57,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private YutongD14VehicleSystem vehicle;
     private boolean sessionReady;
 
-    // TRAFFIC AND COLLISION SYSTEMS
     private TrafficVehicleSystem trafficSystem;
     private TrafficRenderer trafficRenderer;
     private TrafficCollisionResponse collisionResponse;
@@ -167,11 +166,8 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         createWorld();
         createVehicleInstances();
 
-        // INITIALIZE TRAFFIC
         trafficSystem = new TrafficVehicleSystem();
         trafficRenderer = new TrafficRenderer(trafficSystem);
-
-        // INITIALIZE COLLISION RESPONSE
         collisionResponse = new TrafficCollisionResponse();
 
         setupControls();
@@ -531,7 +527,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         vehicle.setSteering(steeringInput);
 
-        // UPDATE MAIN SESSION ONCE PER FRAME
         session.update(delta);
 
         YutongD14State state = vehicle.getState();
@@ -543,7 +538,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         busX = MathUtils.clamp(busX, -4.5f, 4.5f);
 
-        // UPDATE TRAFFIC AND DETECT COLLISION
         if (trafficSystem != null) {
 
             trafficSystem.update(delta, speed);
@@ -551,7 +545,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             collisionState = trafficSystem.checkCollision(
                     busX, 0f);
 
-            // APPLY DAMAGE ONCE PER COLLISION
             if (collisionResponse != null) {
                 collisionResponse.update(
                         collisionState, vehicle);
@@ -768,7 +761,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 "%",
                 w * 0.70f, h - 195);
 
-        // TRAFFIC INFORMATION
         if (trafficSystem != null) {
 
             font.draw(
@@ -795,6 +787,42 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                         25, h - 220);
             }
         }
+
+        // BUS CONDITION MONITOR
+        font.setColor(Color.WHITE);
+        font.draw(batch, "BUS CONDITION", 25, h - 255);
+
+        font.setColor(
+                state.getEngineHealth() < 40f ?
+                Color.RED : Color.WHITE);
+        font.draw(
+                batch,
+                "ENGINE: " + (int)state.getEngineHealth() + "%",
+                25, h - 280);
+
+        font.setColor(
+                state.getBrakeHealth() < 40f ?
+                Color.RED : Color.WHITE);
+        font.draw(
+                batch,
+                "BRAKES: " + (int)state.getBrakeHealth() + "%",
+                25, h - 305);
+
+        font.setColor(
+                state.getTyreHealth() < 40f ?
+                Color.RED : Color.WHITE);
+        font.draw(
+                batch,
+                "TYRES: " + (int)state.getTyreHealth() + "%",
+                25, h - 330);
+
+        font.setColor(
+                state.getSuspensionHealth() < 40f ?
+                Color.RED : Color.WHITE);
+        font.draw(
+                batch,
+                "SUSPENSION: " + (int)state.getSuspensionHealth() + "%",
+                25, h - 355);
 
         font.setColor(Color.WHITE);
 
