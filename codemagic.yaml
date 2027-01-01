@@ -8,9 +8,10 @@ workflows:
       java: 17
 
     scripts:
-      - name: Build Android Debug APK
+      - name: Diagnose Android Manifest and Build APK
         script: |
-          gradle assembleDebug
+          gradle :app:processDebugMainManifest --stacktrace --info
+          gradle assembleDebug --stacktrace
 
     artifacts:
       - app/build/outputs/apk/debug/*.apk
