@@ -16,8 +16,6 @@ import vehicle.VehicleRoadConditionSystem;
  * KANIKI LOGISTICS
  * MAIN GAME SESSION MANAGER
  * Java 8 compatible.
- *
- * Central access point for the game's core systems.
  */
 public final class KanikiGameSession {
 
@@ -67,11 +65,14 @@ public final class KanikiGameSession {
         roadConditionSystem =
                 new VehicleRoadConditionSystem(fleetSystem);
 
+        // Player's Yutong D14 and company fleet
+        // now connect to the same Car Wash business.
         carWashSystem =
                 new CarWashManagementSystem(
                         fleetSystem,
                         businessSystem.getEconomy(),
-                        roadConditionSystem);
+                        roadConditionSystem,
+                        vehicleSystem);
 
         sessionStarted = false;
         paused = false;
