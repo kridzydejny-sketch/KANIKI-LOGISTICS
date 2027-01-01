@@ -14,12 +14,24 @@ import business.CarWashManagementSystem;
 
 import vehicle.YutongD14VehicleSystem;
 import vehicle.VehicleRoadConditionSystem;
+import vehicle.BusLightingCustomization;
+import vehicle.PassengerServiceSystem;
 
 import world.TanzaniaWorld;
 import world.RouteTripSystem;
+import world.TrafficVehicleSystem;
+import world.TrafficCollisionResponse;
 
+/**
+ * KANIKI LOGISTICS
+ * Central gameplay session controller.
+ *
+ * Owns the main game systems and coordinates their updates.
+ * Java 8 compatible.
+ */
 public final class KanikiGameSession {
 
+    // CORE SYSTEMS
     private final YutongD14VehicleSystem vehicleSystem;
     private final BusinessManagementSystem businessSystem;
     private final EmployeeManagementSystem employeeSystem;
@@ -31,9 +43,18 @@ public final class KanikiGameSession {
     private final VehicleRoadConditionSystem roadConditionSystem;
     private final CarWashManagementSystem carWashSystem;
 
+    // WORLD AND ROUTES
     private final TanzaniaWorld tanzaniaWorld;
     private final RouteTripSystem tripSystem;
 
+    // TRAFFIC AND COLLISION
+    private final TrafficVehicleSystem trafficSystem;
+    private final TrafficCollisionResponse collisionResponse;
+
+    private TrafficVehicleSystem.CollisionType collisionState =
+            TrafficVehicleSystem.CollisionType.NONE;
+
+    // SESSION STATE
     private TanzaniaWorld.Route selectedRoute;
 
     private boolean sessionStarted;
@@ -47,37 +68,55 @@ public final class KanikiGameSession {
         businessSystem = new BusinessManagementSystem(0.0);
 
         employeeSystem = new EmployeeManagementSystem(
-                businessSystem.getEconomy());
+                businessSystem.getEconomy()
+        );
 
         fleetSystem = new FleetManagementSystem(
-                businessSystem, employeeSystem);
+                businessSystem,
+                employeeSystem
+        );
 
         dealershipSystem = new VehicleDealershipSystem(
-                fleetSystem);
+                fleetSystem
+        );
 
         garageSystem = new GarageManagementSystem(
                 fleetSystem,
-                businessSystem.getEconomy());
+                businessSystem.getEconomy()
+        );
 
         playerGarageSystem = new PlayerVehicleGarageSystem(
                 vehicleSystem,
-                businessSystem.getEconomy());
+                businessSystem.getEconomy()
+        );
 
         fuelStationSystem = new FuelStationManagementSystem(
-                businessSystem.getEconomy());
+                businessSystem.getEconomy()
+        );
 
         roadConditionSystem = new VehicleRoadConditionSystem(
-                fleetSystem);
+                fleetSystem
+        );
 
         carWashSystem = new CarWashManagementSystem(
                 fleetSystem,
                 businessSystem.getEconomy(),
                 roadConditionSystem,
-                vehicleSystem);
+                vehicleSystem
+        );
 
         tanzaniaWorld = new TanzaniaWorld();
+
         tripSystem = new RouteTripSystem();
+
+        trafficSystem = new TrafficVehicleSystem();
+
+        collisionResponse = new TrafficCollisionResponse();
     }
+
+    // =========================================
+    // SESSION CONTROL
+    // =========================================
 
     public synchronized boolean startSession() {
 
@@ -91,6 +130,12 @@ public final class KanikiGameSession {
         return true;
     }
 
+    /**
+     * Updates the vehicle, trip and road systems.
+     *
+     * Traffic is deliberately updated separately through
+     * updateTraffic(), so it is not updated twice per frame.
+     */
     public synchronized void update(float deltaSeconds) {
 
         if (!sessionStarted || paused || closed) {
@@ -99,12 +144,15 @@ public final class KanikiGameSession {
 
         float dt = Math.min(
                 Math.max(deltaSeconds, 0f),
-                0.25f);
+                0.25f
+        );
 
+        // Update the vehicle only once.
         vehicleSystem.update(dt);
 
         float speedKmh = Math.abs(
-                vehicleSystem.getState().getSpeedKmh());
+                vehicleSystem.getState().getSpeedKmh()
+        );
 
         tripSystem.update(dt, speedKmh);
 
@@ -144,7 +192,9 @@ public final class KanikiGameSession {
         return closed;
     }
 
+    // =========================================
     // VEHICLE SYSTEM
+    // =========================================
 
     public YutongD14VehicleSystem getVehicleSystem() {
         return vehicleSystem;
@@ -154,7 +204,64 @@ public final class KanikiGameSession {
         return roadConditionSystem;
     }
 
+    public BusLightingCustomization getLightingSystem() {
+        return vehicleSystem.getLighting();
+    }
+
+    public PassengerServiceSystem getPassengerServiceSystem() {
+        return vehicleSystem.getPassengerService();
+    }
+
+    // =========================================
+    // PASSENGER SERVICES
+    // =========================================
+
+    public synchronized boolean announcePassengerService(
+            int serviceType) {
+
+        if (!sessionStarted || paused || closed) {
+            return false;
+        }
+
+        return vehicleSystem.announcePassengerService(
+                serviceType
+        );
+    }
+
+    public synchronized boolean startPassengerService() {
+
+        if (!sessionStarted || paused || closed) {
+            return false;
+        }
+
+        return vehicleSystem.startPassengerService();
+    }
+
+    public synchronized void updatePassengerService(
+            float progressIncrement) {
+
+        if (!sessionStarted || paused || closed) {
+            return;
+        }
+
+        vehicleSystem.updatePassengerService(
+                progressIncrement
+        );
+    }
+
+    public synchronized void cancelPassengerService(
+            String reason) {
+
+        vehicleSystem.cancelPassengerService(reason);
+    }
+
+    public void setHostAvailable(boolean available) {
+        vehicleSystem.setHostAvailable(available);
+    }
+
+    // =========================================
     // BUSINESS SYSTEMS
+    // =========================================
 
     public BusinessManagementSystem getBusinessSystem() {
         return businessSystem;
@@ -188,13 +295,92 @@ public final class KanikiGameSession {
         return carWashSystem;
     }
 
+    // =========================================
     // TANZANIA WORLD
+    // =========================================
 
     public TanzaniaWorld getTanzaniaWorld() {
         return tanzaniaWorld;
     }
 
+    // =========================================
+    // TRAFFIC SYSTEM
+    // =========================================
+
+    /**
+     * Updates traffic and checks collision.
+     * Call this exactly once per game frame.
+     *
+     * @param deltaSeconds frame time
+     * @param playerX player vehicle horizontal position
+     */
+    public synchronized TrafficVehicleSystem.CollisionType updateTraffic(
+            float deltaSeconds,
+            float playerX) {
+
+        if (!sessionStarted || paused || closed) {
+            return collisionState;
+        }
+
+        float dt = Math.min(
+                Math.max(deltaSeconds, 0f),
+                0.25f
+        );
+
+        float speedKmh = Math.abs(
+                vehicleSystem.getState().getSpeedKmh()
+        );
+
+        trafficSystem.update(dt, speedKmh);
+
+        collisionState = trafficSystem.checkCollision(
+                playerX,
+                0f
+        );
+
+        collisionResponse.update(
+                collisionState,
+                vehicleSystem
+        );
+
+        return collisionState;
+    }
+
+    public TrafficVehicleSystem getTrafficSystem() {
+        return trafficSystem;
+    }
+
+    public synchronized TrafficVehicleSystem.CollisionType
+    getCollisionState() {
+
+        return collisionState;
+    }
+
+    public synchronized int getTrafficVehicleCount() {
+        return trafficSystem.getVehicleCount();
+    }
+
+    public synchronized void setTrafficEnabled(boolean enabled) {
+        trafficSystem.setTrafficEnabled(enabled);
+    }
+
+    public synchronized boolean isTrafficEnabled() {
+        return trafficSystem.isTrafficEnabled();
+    }
+
+    public synchronized void resetTrafficAndCollision() {
+
+        trafficSystem.resetTraffic();
+
+        collisionResponse.reset();
+
+        collisionState =
+                TrafficVehicleSystem.CollisionType.NONE;
+    }
+
+    // =========================================
     // ROUTE SELECTION
+    // =========================================
 
     public synchronized boolean selectRoute(
             String fromCityId,
@@ -232,7 +418,9 @@ public final class KanikiGameSession {
                     && route.getToId().equalsIgnoreCase(fromCityId);
 
             if (sameDirection || reverseDirection) {
+
                 selectedRoute = route;
+
                 return true;
             }
         }
@@ -255,7 +443,9 @@ public final class KanikiGameSession {
         return selectedRoute != null;
     }
 
+    // =========================================
     // TRIP SYSTEM
+    // =========================================
 
     public synchronized boolean startSelectedTrip() {
 
