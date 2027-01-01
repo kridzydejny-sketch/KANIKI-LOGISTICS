@@ -6,12 +6,18 @@ import business.EmployeeManagementSystem;
 import business.FleetManagementSystem;
 import business.VehicleDealershipSystem;
 import business.GarageManagementSystem;
+import business.FuelStationManagementSystem;
+import business.CarWashManagementSystem;
+
 import vehicle.YutongD14VehicleSystem;
+import vehicle.VehicleRoadConditionSystem;
 
 /**
  * KANIKI LOGISTICS
  * MAIN GAME SESSION MANAGER
  * Java 8 compatible.
+ *
+ * Central access point for the game's core systems.
  */
 public final class KanikiGameSession {
 
@@ -21,6 +27,9 @@ public final class KanikiGameSession {
     private final FleetManagementSystem fleetSystem;
     private final VehicleDealershipSystem dealershipSystem;
     private final GarageManagementSystem garageSystem;
+    private final FuelStationManagementSystem fuelStationSystem;
+    private final VehicleRoadConditionSystem roadConditionSystem;
+    private final CarWashManagementSystem carWashSystem;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -51,11 +60,26 @@ public final class KanikiGameSession {
                         fleetSystem,
                         businessSystem.getEconomy());
 
+        fuelStationSystem =
+                new FuelStationManagementSystem(
+                        businessSystem.getEconomy());
+
+        roadConditionSystem =
+                new VehicleRoadConditionSystem(fleetSystem);
+
+        carWashSystem =
+                new CarWashManagementSystem(
+                        fleetSystem,
+                        businessSystem.getEconomy(),
+                        roadConditionSystem);
+
         sessionStarted = false;
         paused = false;
         closed = false;
         elapsedSeconds = 0.0;
     }
+
+    // SESSION CONTROL
 
     public synchronized boolean startSession() {
         if (closed || sessionStarted) return false;
@@ -71,11 +95,18 @@ public final class KanikiGameSession {
 
     public synchronized void update(float deltaSeconds) {
         if (!sessionStarted || paused || closed) return;
-        if (deltaSeconds <= 0.0f) return;
+
+        if (Float.isNaN(deltaSeconds)
+                || Float.isInfinite(deltaSeconds)
+                || deltaSeconds <= 0.0f) {
+            return;
+        }
 
         float dt = Math.min(deltaSeconds, 0.25f);
 
         vehicleSystem.update(dt);
+        roadConditionSystem.removeSoldVehicleData();
+
         elapsedSeconds += dt;
     }
 
@@ -83,6 +114,7 @@ public final class KanikiGameSession {
         if (!sessionStarted || paused || closed) return;
 
         paused = true;
+
         KanikiEventBus.publish(
                 "GAME_SESSION_PAUSED", null);
     }
@@ -91,6 +123,7 @@ public final class KanikiGameSession {
         if (!sessionStarted || !paused || closed) return;
 
         paused = false;
+
         KanikiEventBus.publish(
                 "GAME_SESSION_RESUMED", null);
     }
@@ -106,6 +139,8 @@ public final class KanikiGameSession {
         KanikiEventBus.publish(
                 "GAME_SESSION_CLOSED", null);
     }
+
+    // SESSION STATUS
 
     public synchronized boolean isStarted() {
         return sessionStarted;
@@ -123,9 +158,17 @@ public final class KanikiGameSession {
         return elapsedSeconds;
     }
 
+    // VEHICLE SYSTEMS
+
     public YutongD14VehicleSystem getVehicleSystem() {
         return vehicleSystem;
     }
+
+    public VehicleRoadConditionSystem getRoadConditionSystem() {
+        return roadConditionSystem;
+    }
+
+    // BUSINESS SYSTEMS
 
     public BusinessManagementSystem getBusinessSystem() {
         return businessSystem;
@@ -145,5 +188,13 @@ public final class KanikiGameSession {
 
     public GarageManagementSystem getGarageSystem() {
         return garageSystem;
+    }
+
+    public FuelStationManagementSystem getFuelStationSystem() {
+        return fuelStationSystem;
+    }
+
+    public CarWashManagementSystem getCarWashSystem() {
+        return carWashSystem;
     }
 }
