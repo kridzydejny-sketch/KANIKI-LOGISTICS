@@ -21,29 +21,22 @@ public class VehicleServiceEconomy {
         GARAGE_SERVICE_INCOME,
         CAR_WASH_EXPENSE,
         CAR_WASH_INCOME,
-        OTHER_OPERATING_INCOME
+        OTHER_OPERATING_INCOME,
+        EMPLOYEE_SALARY
     }
 
     public enum FuelType {
-        DIESEL,
-        PETROL
+        DIESEL, PETROL
     }
 
     public enum WashType {
-        EXTERIOR,
-        INTERIOR,
-        FULL_WASH,
-        PREMIUM_WASH
+        EXTERIOR, INTERIOR, FULL_WASH, PREMIUM_WASH
     }
 
     public enum RepairType {
-        ENGINE_SERVICE,
-        OIL_CHANGE,
-        BRAKE_REPAIR,
-        TYRE_REPAIR,
-        SUSPENSION_REPAIR,
-        ELECTRICAL_REPAIR,
-        GENERAL_REPAIR
+        ENGINE_SERVICE, OIL_CHANGE, BRAKE_REPAIR,
+        TYRE_REPAIR, SUSPENSION_REPAIR,
+        ELECTRICAL_REPAIR, GENERAL_REPAIR
     }
 
     public static final class Transaction {
@@ -87,11 +80,8 @@ public class VehicleServiceEconomy {
 
     private double dieselStockCost;
     private double petrolStockCost;
-
     private double dieselStockLitres;
     private double petrolStockLitres;
-
-    // Inventory value is tracked separately from expenses.
     private double dieselInventoryValue;
     private double petrolInventoryValue;
 
@@ -111,7 +101,7 @@ public class VehicleServiceEconomy {
     private long nextTransactionId = 1;
 
     public VehicleServiceEconomy(double startingCash) {
-        if (!isValidStartingCash(startingCash)) {
+        if (!validStartingCash(startingCash)) {
             throw new IllegalArgumentException(
                     "Starting cash must be zero or positive");
         }
@@ -120,13 +110,13 @@ public class VehicleServiceEconomy {
         openingCapital = startingCash;
     }
 
-    private boolean isValidStartingCash(double amount) {
+    private boolean validStartingCash(double amount) {
         return !Double.isNaN(amount)
                 && !Double.isInfinite(amount)
                 && amount >= 0;
     }
 
-    // -------- CAPITAL --------
+    // CAPITAL
 
     public void addCompanyCapital(double amount) {
         if (!isValidAmount(amount)) return;
@@ -138,14 +128,14 @@ public class VehicleServiceEconomy {
                 "Additional company capital", amount, false);
     }
 
-    // -------- FUEL PRICES --------
+    // FUEL PRICES
 
     public void setDieselPrice(double price) {
-        if (isValidAmount(price)) dieselSellingPrice = price;
+        if (isValidPrice(price)) dieselSellingPrice = price;
     }
 
     public void setPetrolPrice(double price) {
-        if (isValidAmount(price)) petrolSellingPrice = price;
+        if (isValidPrice(price)) petrolSellingPrice = price;
     }
 
     public void setFuelStockCost(FuelType type,
@@ -167,7 +157,7 @@ public class VehicleServiceEconomy {
         return petrolSellingPrice;
     }
 
-    // -------- COMPANY VEHICLE FUEL --------
+    // COMPANY VEHICLE FUEL
 
     public boolean buyFuel(FuelType type, double litres) {
         if (type == null || !isValidAmount(litres)) return false;
@@ -189,7 +179,7 @@ public class VehicleServiceEconomy {
         return true;
     }
 
-    // -------- FUEL STATION STOCK --------
+    // FUEL STATION STOCK
 
     public boolean restockFuel(FuelType type, double litres) {
         if (type == null || !isValidAmount(litres)) return false;
@@ -205,8 +195,6 @@ public class VehicleServiceEconomy {
 
         companyCash -= purchaseCost;
 
-        // Stock purchase is an inventory asset, not an
-        // operating expense until the fuel is sold.
         if (type == FuelType.DIESEL) {
             dieselStockLitres += litres;
             dieselInventoryValue += purchaseCost;
@@ -227,7 +215,6 @@ public class VehicleServiceEconomy {
         if (type == null || !isValidAmount(litres)) return false;
 
         double stock = getFuelStock(type);
-
         if (stock < litres) return false;
 
         double price = type == FuelType.DIESEL
@@ -235,7 +222,6 @@ public class VehicleServiceEconomy {
 
         double revenue = price * litres;
 
-        // Weighted average inventory cost per litre.
         double inventoryValue = type == FuelType.DIESEL
                 ? dieselInventoryValue : petrolInventoryValue;
 
@@ -294,7 +280,7 @@ public class VehicleServiceEconomy {
         return getFuelInventoryValue(type) / litres;
     }
 
-    // -------- GARAGE EXPENSES --------
+    // GARAGE
 
     public boolean repairVehicle(RepairType type) {
         if (type == null) return false;
@@ -335,31 +321,15 @@ public class VehicleServiceEconomy {
         if (type == null || !isValidPrice(price)) return;
 
         switch (type) {
-            case ENGINE_SERVICE:
-                engineServicePrice = price;
-                break;
-            case OIL_CHANGE:
-                oilChangePrice = price;
-                break;
-            case BRAKE_REPAIR:
-                brakeRepairPrice = price;
-                break;
-            case TYRE_REPAIR:
-                tyreRepairPrice = price;
-                break;
-            case SUSPENSION_REPAIR:
-                suspensionRepairPrice = price;
-                break;
-            case ELECTRICAL_REPAIR:
-                electricalRepairPrice = price;
-                break;
-            case GENERAL_REPAIR:
-                generalRepairPrice = price;
-                break;
+            case ENGINE_SERVICE: engineServicePrice = price; break;
+            case OIL_CHANGE: oilChangePrice = price; break;
+            case BRAKE_REPAIR: brakeRepairPrice = price; break;
+            case TYRE_REPAIR: tyreRepairPrice = price; break;
+            case SUSPENSION_REPAIR: suspensionRepairPrice = price; break;
+            case ELECTRICAL_REPAIR: electricalRepairPrice = price; break;
+            case GENERAL_REPAIR: generalRepairPrice = price; break;
         }
     }
-
-    // -------- GARAGE CUSTOMER INCOME --------
 
     public boolean receiveGaragePayment(String description,
                                         double amount) {
@@ -368,7 +338,7 @@ public class VehicleServiceEconomy {
                 description, amount);
     }
 
-    // -------- CAR WASH --------
+    // CAR WASH
 
     public boolean washVehicle(WashType type) {
         if (type == null) return false;
@@ -376,20 +346,11 @@ public class VehicleServiceEconomy {
         double cost;
 
         switch (type) {
-            case EXTERIOR:
-                cost = exteriorWashPrice;
-                break;
-            case INTERIOR:
-                cost = interiorWashPrice;
-                break;
-            case FULL_WASH:
-                cost = fullWashPrice;
-                break;
-            case PREMIUM_WASH:
-                cost = premiumWashPrice;
-                break;
-            default:
-                return false;
+            case EXTERIOR: cost = exteriorWashPrice; break;
+            case INTERIOR: cost = interiorWashPrice; break;
+            case FULL_WASH: cost = fullWashPrice; break;
+            case PREMIUM_WASH: cost = premiumWashPrice; break;
+            default: return false;
         }
 
         return payExpense(TransactionType.CAR_WASH_EXPENSE,
@@ -407,22 +368,14 @@ public class VehicleServiceEconomy {
         if (type == null || !isValidPrice(price)) return;
 
         switch (type) {
-            case EXTERIOR:
-                exteriorWashPrice = price;
-                break;
-            case INTERIOR:
-                interiorWashPrice = price;
-                break;
-            case FULL_WASH:
-                fullWashPrice = price;
-                break;
-            case PREMIUM_WASH:
-                premiumWashPrice = price;
-                break;
+            case EXTERIOR: exteriorWashPrice = price; break;
+            case INTERIOR: interiorWashPrice = price; break;
+            case FULL_WASH: fullWashPrice = price; break;
+            case PREMIUM_WASH: premiumWashPrice = price; break;
         }
     }
 
-    // -------- OTHER BUSINESS INCOME --------
+    // OTHER INCOME
 
     public boolean receiveOtherIncome(String description,
                                       double amount) {
@@ -430,6 +383,27 @@ public class VehicleServiceEconomy {
                 TransactionType.OTHER_OPERATING_INCOME,
                 description, amount);
     }
+
+    // EMPLOYEE SALARIES
+
+    public boolean payEmployeeSalary(String employeeName,
+                                     double amount) {
+        if (!isValidAmount(amount) || !canAfford(amount)) {
+            return false;
+        }
+
+        String safeName = employeeName == null
+                ? "Employee" : employeeName.trim();
+
+        if (safeName.length() == 0) {
+            safeName = "Employee";
+        }
+
+        return payExpense(TransactionType.EMPLOYEE_SALARY,
+                "Monthly salary: " + safeName, amount);
+    }
+
+    // INCOME AND EXPENSES
 
     private boolean receiveIncome(TransactionType type,
                                   String description,
@@ -457,7 +431,7 @@ public class VehicleServiceEconomy {
         return true;
     }
 
-    // -------- VALIDATION --------
+    // VALIDATION
 
     private boolean isValidAmount(double amount) {
         return !Double.isNaN(amount)
@@ -478,7 +452,7 @@ public class VehicleServiceEconomy {
                 && companyCash >= amount;
     }
 
-    // -------- TRANSACTION HISTORY --------
+    // TRANSACTION HISTORY
 
     private void record(TransactionType type,
                         String description,
@@ -494,31 +468,18 @@ public class VehicleServiceEconomy {
         ));
     }
 
-    // -------- FINANCIAL REPORTS --------
+    // FINANCIAL REPORTS
 
-    public double getCompanyCash() {
-        return companyCash;
-    }
-
-    public double getOpeningCapital() {
-        return openingCapital;
-    }
-
-    public double getAdditionalCapital() {
-        return additionalCapital;
-    }
+    public double getCompanyCash() { return companyCash; }
+    public double getOpeningCapital() { return openingCapital; }
+    public double getAdditionalCapital() { return additionalCapital; }
 
     public double getTotalCapital() {
         return openingCapital + additionalCapital;
     }
 
-    public double getTotalIncome() {
-        return operatingIncome;
-    }
-
-    public double getTotalExpenses() {
-        return operatingExpenses;
-    }
+    public double getTotalIncome() { return operatingIncome; }
+    public double getTotalExpenses() { return operatingExpenses; }
 
     public double getNetProfit() {
         return operatingIncome - operatingExpenses;
