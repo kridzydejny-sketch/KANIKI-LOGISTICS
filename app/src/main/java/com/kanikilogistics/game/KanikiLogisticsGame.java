@@ -1,4 +1,3 @@
-
 package com.kanikilogistics.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
@@ -28,6 +27,7 @@ import com.badlogic.gdx.utils.Array;
 import core.KanikiGameSession;
 import vehicle.YutongD14VehicleSystem;
 import vehicle.YutongD14State;
+import vehicle.PassengerServiceSystem;
 import world.TanzaniaWorld;
 import world.RouteTripSystem;
 import world.TrafficRenderer;
@@ -48,7 +48,9 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private ShapeRenderer shapes;
     private BitmapFont font;
     private Preferences prefs;
+
     private GaragePanel garagePanel;
+    private VehicleFeaturePanel featurePanel;
 
     private final KanikiGameSession session =
             new KanikiGameSession();
@@ -59,8 +61,10 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private TrafficRenderer trafficRenderer;
 
     private final Array<Model> models = new Array<Model>();
+
     private final Array<ModelInstance> world =
             new Array<ModelInstance>();
+
     private final Array<ModelInstance> laneMarkers =
             new Array<ModelInstance>();
 
@@ -132,6 +136,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 "steeringMode", WHEEL);
 
         garagePanel = new GaragePanel();
+        featurePanel = new VehicleFeaturePanel();
 
         if (steeringMode < WHEEL || steeringMode > TILT) {
             steeringMode = WHEEL;
@@ -162,7 +167,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         createWorld();
         createVehicleInstances();
 
-        // Renderer now reads traffic owned by the session.
         trafficRenderer = new TrafficRenderer(
                 session.getTrafficSystem());
 
@@ -326,6 +330,11 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         float w = Gdx.graphics.getWidth();
         float h = Gdx.graphics.getHeight();
+
+        if (featurePanel != null &&
+                featurePanel.handleTouchDown(x, y, w, h, vehicle)) {
+            return;
+        }
 
         if (garagePanel != null &&
                 garagePanel.handleTouchDown(x, y, w, h, vehicle)) {
@@ -530,6 +539,11 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         session.update(delta);
 
+        if (vehicle.getPassengerService().getServiceStatus()
+                == PassengerServiceSystem.STATUS_IN_PROGRESS) {
+            vehicle.updatePassengerService(delta / 30f);
+        }
+
         YutongD14State state = vehicle.getState();
 
         float speed = Math.abs(state.getSpeedKmh());
@@ -539,7 +553,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         busX = MathUtils.clamp(busX, -4.5f, 4.5f);
 
-        // Traffic and collision are updated by the session only.
         session.updateTraffic(delta, busX);
 
         float movement = speed * delta * 0.45f;
@@ -605,6 +618,13 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         if (garagePanel != null) {
             garagePanel.render(
+                    batch, shapes, font, vehicle,
+                    Gdx.graphics.getWidth(),
+                    Gdx.graphics.getHeight());
+        }
+
+        if (featurePanel != null) {
+            featurePanel.render(
                     batch, shapes, font, vehicle,
                     Gdx.graphics.getWidth(),
                     Gdx.graphics.getHeight());
@@ -783,13 +803,13 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                     25, h - 220);
         }
 
-        // BUS CONDITION MONITOR
         font.setColor(Color.WHITE);
         font.draw(batch, "BUS CONDITION", 25, h - 255);
 
         font.setColor(
                 state.getEngineHealth() < 40f ?
                 Color.RED : Color.WHITE);
+
         font.draw(
                 batch,
                 "ENGINE: " + (int)state.getEngineHealth() + "%",
@@ -798,6 +818,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         font.setColor(
                 state.getBrakeHealth() < 40f ?
                 Color.RED : Color.WHITE);
+
         font.draw(
                 batch,
                 "BRAKES: " + (int)state.getBrakeHealth() + "%",
@@ -806,6 +827,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         font.setColor(
                 state.getTyreHealth() < 40f ?
                 Color.RED : Color.WHITE);
+
         font.draw(
                 batch,
                 "TYRES: " + (int)state.getTyreHealth() + "%",
@@ -814,6 +836,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         font.setColor(
                 state.getSuspensionHealth() < 40f ?
                 Color.RED : Color.WHITE);
+
         font.draw(
                 batch,
                 "SUSPENSION: " + (int)state.getSuspensionHealth() + "%",
