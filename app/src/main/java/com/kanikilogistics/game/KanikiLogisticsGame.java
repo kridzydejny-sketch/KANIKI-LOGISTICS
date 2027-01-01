@@ -30,6 +30,8 @@ import vehicle.YutongD14VehicleSystem;
 import vehicle.YutongD14State;
 import world.TanzaniaWorld;
 import world.RouteTripSystem;
+import world.TrafficVehicleSystem;
+import world.TrafficRenderer;
 
 import java.util.List;
 
@@ -54,6 +56,13 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private YutongD14VehicleSystem vehicle;
     private boolean sessionReady;
 
+    // TRAFFIC SYSTEM
+    private TrafficVehicleSystem trafficSystem;
+    private TrafficRenderer trafficRenderer;
+
+    private TrafficVehicleSystem.CollisionType collisionState =
+            TrafficVehicleSystem.CollisionType.NONE;
+
     private final Array<Model> models = new Array<Model>();
     private final Array<ModelInstance> world =
             new Array<ModelInstance>();
@@ -69,6 +78,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private ModelInstance bodyInstance;
     private ModelInstance windowInstance;
+
     private final ModelInstance[] wheelInstances =
             new ModelInstance[4];
 
@@ -154,6 +164,11 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         createModels();
         createWorld();
         createVehicleInstances();
+
+        // INITIALIZE TRAFFIC
+        trafficSystem = new TrafficVehicleSystem();
+        trafficRenderer = new TrafficRenderer(trafficSystem);
+
         setupControls();
     }
 
@@ -315,7 +330,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         float w = Gdx.graphics.getWidth();
         float h = Gdx.graphics.getHeight();
 
-        // CHAGUA ROUTE INAYOFUATA
         if (x > w * 0.76f &&
                 y > h * 0.70f &&
                 y < h * 0.81f) {
@@ -323,7 +337,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             return;
         }
 
-        // ANZA SAFARI
         if (x > w * 0.76f &&
                 y > h * 0.55f &&
                 y <= h * 0.70f) {
@@ -331,7 +344,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             return;
         }
 
-        // BADILI STEERING MODE
         if (x > w * 0.82f && y > h * 0.82f) {
 
             steeringMode = (steeringMode + 1) % 3;
@@ -343,7 +355,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             return;
         }
 
-        // WASHA AU ZIMA ENGINE
         if (x > w * 0.43f &&
                 x < w * 0.57f &&
                 y > h * 0.82f) {
@@ -361,7 +372,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             return;
         }
 
-        // GEAR SELECTION
         if (x > w * 0.35f &&
                 x < w * 0.65f &&
                 y > h * 0.68f &&
@@ -379,7 +389,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             return;
         }
 
-        // ACCELERATOR NA BRAKE
         if (y < h * 0.43f && x > w * 0.48f) {
             if (x < w * 0.75f) {
                 acceleratorPointer = pointer;
@@ -389,7 +398,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             return;
         }
 
-        // STEERING WHEEL
         if (steeringMode == WHEEL) {
 
             float cx = w * 0.16f;
@@ -518,7 +526,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         vehicle.setSteering(steeringInput);
 
-        // Session ndiyo inayo-update gari na safari.
+        // SESSION INAUPDATE GARI NA SAFARI
         session.update(delta);
 
         YutongD14State state = vehicle.getState();
@@ -529,6 +537,14 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 (1.2f + speed * 0.018f) * delta;
 
         busX = MathUtils.clamp(busX, -4.5f, 4.5f);
+
+        // UPDATE TRAFFIC
+        if (trafficSystem != null) {
+            trafficSystem.update(delta, speed);
+
+            collisionState = trafficSystem.checkCollision(
+                    busX, 0f);
+        }
 
         float movement = speed * delta * 0.45f;
 
@@ -581,6 +597,11 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         }
 
         renderBus();
+
+        // DRAW TRAFFIC VEHICLES
+        if (trafficRenderer != null) {
+            trafficRenderer.render(modelBatch, environment);
+        }
 
         modelBatch.end();
 
@@ -738,6 +759,36 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 "%",
                 w * 0.70f, h - 195);
 
+        // TRAFFIC INFORMATION
+        if (trafficSystem != null) {
+
+            font.draw(
+                    batch,
+                    "TRAFFIC: " + trafficSystem.getVehicleCount(),
+                    25, h - 185);
+
+            if (collisionState ==
+                    TrafficVehicleSystem.CollisionType.COLLISION) {
+
+                font.setColor(Color.RED);
+                font.draw(
+                        batch,
+                        "WARNING: COLLISION!",
+                        25, h - 220);
+
+            } else if (collisionState ==
+                    TrafficVehicleSystem.CollisionType.NEAR_MISS) {
+
+                font.setColor(Color.YELLOW);
+                font.draw(
+                        batch,
+                        "WARNING: VEHICLE CLOSE!",
+                        25, h - 220);
+            }
+        }
+
+        font.setColor(Color.WHITE);
+
         font.draw(batch, "ACCELERATOR", w * 0.51f, 35);
         font.draw(batch, "BRAKE", w * 0.83f, 35);
 
@@ -784,7 +835,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         shapes.rect(w * 0.82f, h * 0.84f,
                 w * 0.16f, h * 0.12f);
 
-        // ROUTE BUTTONS
         shapes.rect(w * 0.76f, h * 0.70f,
                 w * 0.22f, h * 0.11f);
 
@@ -856,6 +906,10 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         if (sessionReady) {
             session.closeSession();
+        }
+
+        if (trafficRenderer != null) {
+            trafficRenderer.dispose();
         }
 
         if (modelBatch != null) modelBatch.dispose();
