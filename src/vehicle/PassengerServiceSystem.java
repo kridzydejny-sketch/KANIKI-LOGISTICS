@@ -5,11 +5,11 @@ package vehicle;
  * KANIKI LOGISTICS
  * PASSENGER SERVICE SYSTEM
  *
- * Manages onboard meal, refreshments and premium services.
+ * Manages onboard meals, refreshments and premium services.
  * Java 8 compatible.
  *
+ * Champagne is served to passengers only.
  * The driver never consumes alcohol while driving.
- * Champagne service is for passengers only.
  */
 public final class PassengerServiceSystem {
 
@@ -59,12 +59,12 @@ public final class PassengerServiceSystem {
         originalSpeedKmh = 0.0f;
     }
 
-    /**
-     * Host announces a new onboard service.
-     */
+    /** Host announces a new onboard service. */
     public synchronized boolean announceService(int serviceType) {
 
-        if (!hostAvailable || serviceStatus == STATUS_IN_PROGRESS
+        if (!hostAvailable
+                || serviceStatus == STATUS_IN_PROGRESS
+                || serviceStatus == STATUS_ANNOUNCED
                 || serviceType < SERVICE_MEAL
                 || serviceType > SERVICE_REFRESHMENTS) {
             return false;
@@ -74,6 +74,9 @@ public final class PassengerServiceSystem {
         serviceStatus = STATUS_ANNOUNCED;
         serviceProgress = 0.0f;
 
+        driverComfortMode = false;
+        originalSpeedKmh = 0.0f;
+
         hostAnnouncement = getAnnouncement(serviceType);
         serviceMessage = "Host has announced onboard service.";
 
@@ -81,34 +84,64 @@ public final class PassengerServiceSystem {
     }
 
     /**
-     * Driver activates a small speed reduction
-     * for passenger comfort during service.
+     * Calculates a comfortable target speed.
+     * Preserves the direction of travel.
      */
     public synchronized float activateComfortMode(
             float currentSpeedKmh) {
 
-        originalSpeedKmh = Math.max(0.0f, currentSpeedKmh);
-
         if (serviceStatus != STATUS_ANNOUNCED
                 && serviceStatus != STATUS_IN_PROGRESS) {
-            return originalSpeedKmh;
+            return currentSpeedKmh;
         }
 
+        if (!hostAvailable) {
+            return currentSpeedKmh;
+        }
+
+        originalSpeedKmh = currentSpeedKmh;
         driverComfortMode = true;
 
-        if (originalSpeedKmh <= MINIMUM_COMFORT_SPEED) {
-            return originalSpeedKmh;
+        float absoluteSpeed = Math.abs(currentSpeedKmh);
+
+        if (absoluteSpeed <= MINIMUM_COMFORT_SPEED) {
+            return currentSpeedKmh;
         }
 
-        return Math.max(
+        float targetSpeed = Math.max(
                 MINIMUM_COMFORT_SPEED,
-                originalSpeedKmh - COMFORT_SPEED_REDUCTION
+                absoluteSpeed - COMFORT_SPEED_REDUCTION
         );
+
+        return currentSpeedKmh < 0.0f
+                ? -targetSpeed
+                : targetSpeed;
     }
 
     /**
-     * Start service after the driver has acknowledged the announcement.
+     * Applies the calculated comfort speed to the vehicle state.
+     * The driving controller can later be used to make this
+     * deceleration gradual instead of instantaneous.
      */
+    public synchronized float activateComfortMode(
+            YutongD14State vehicle) {
+
+        if (vehicle == null || !vehicle.canDrive()) {
+            return 0.0f;
+        }
+
+        float targetSpeed = activateComfortMode(
+                vehicle.getSpeedKmh()
+        );
+
+        if (driverComfortMode) {
+            vehicle.setSpeedKmh(targetSpeed);
+        }
+
+        return targetSpeed;
+    }
+
+    /** Host starts serving after the driver acknowledges. */
     public synchronized boolean startService() {
 
         if (serviceStatus != STATUS_ANNOUNCED
@@ -129,11 +162,9 @@ public final class PassengerServiceSystem {
     public synchronized void updateService(
             float progressIncrement) {
 
-        if (serviceStatus != STATUS_IN_PROGRESS) {
-            return;
-        }
-
-        if (progressIncrement <= 0.0f) {
+        if (serviceStatus != STATUS_IN_PROGRESS
+                || !hostAvailable
+                || progressIncrement <= 0.0f) {
             return;
         }
 
@@ -168,7 +199,8 @@ public final class PassengerServiceSystem {
     public synchronized void cancelService(String reason) {
 
         if (serviceStatus == STATUS_IDLE
-                || serviceStatus == STATUS_COMPLETED) {
+                || serviceStatus == STATUS_COMPLETED
+                || serviceStatus == STATUS_CANCELLED) {
             return;
         }
 
@@ -190,13 +222,17 @@ public final class PassengerServiceSystem {
 
         hostAnnouncement = "";
         serviceMessage = "";
+
+        originalSpeedKmh = 0.0f;
     }
 
     public synchronized void setHostAvailable(boolean available) {
+
         hostAvailable = available;
 
         if (!available
-                && serviceStatus == STATUS_IN_PROGRESS) {
+                && (serviceStatus == STATUS_ANNOUNCED
+                || serviceStatus == STATUS_IN_PROGRESS)) {
             cancelService("Host is unavailable.");
         }
     }
