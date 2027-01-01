@@ -2,6 +2,7 @@
 package core;
 
 import business.BusinessManagementSystem;
+import business.EmployeeManagementSystem;
 import vehicle.YutongD14VehicleSystem;
 
 /**
@@ -13,6 +14,7 @@ public final class KanikiGameSession {
 
     private final YutongD14VehicleSystem vehicleSystem;
     private final BusinessManagementSystem businessSystem;
+    private final EmployeeManagementSystem employeeSystem;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -23,9 +25,10 @@ public final class KanikiGameSession {
     public KanikiGameSession() {
         vehicleSystem = new YutongD14VehicleSystem();
 
-        // Starting company capital: 0 TZS.
-        // Capital can be added through the business system.
         businessSystem = new BusinessManagementSystem(0.0);
+
+        employeeSystem = new EmployeeManagementSystem(
+                businessSystem.getEconomy());
 
         sessionStarted = false;
         paused = false;
@@ -34,29 +37,20 @@ public final class KanikiGameSession {
     }
 
     public synchronized boolean startSession() {
-        if (closed || sessionStarted) {
-            return false;
-        }
+        if (closed || sessionStarted) return false;
 
         sessionStarted = true;
         paused = false;
 
         KanikiEventBus.publish(
-            "GAME_SESSION_STARTED",
-            null
-        );
+                "GAME_SESSION_STARTED", null);
 
         return true;
     }
 
     public synchronized void update(float deltaSeconds) {
-        if (!sessionStarted || paused || closed) {
-            return;
-        }
-
-        if (deltaSeconds <= 0.0f) {
-            return;
-        }
+        if (!sessionStarted || paused || closed) return;
+        if (deltaSeconds <= 0.0f) return;
 
         float dt = Math.min(deltaSeconds, 0.25f);
 
@@ -65,45 +59,32 @@ public final class KanikiGameSession {
     }
 
     public synchronized void pauseSession() {
-        if (!sessionStarted || paused || closed) {
-            return;
-        }
+        if (!sessionStarted || paused || closed) return;
 
         paused = true;
 
         KanikiEventBus.publish(
-            "GAME_SESSION_PAUSED",
-            null
-        );
+                "GAME_SESSION_PAUSED", null);
     }
 
     public synchronized void resumeSession() {
-        if (!sessionStarted || !paused || closed) {
-            return;
-        }
+        if (!sessionStarted || !paused || closed) return;
 
         paused = false;
 
         KanikiEventBus.publish(
-            "GAME_SESSION_RESUMED",
-            null
-        );
+                "GAME_SESSION_RESUMED", null);
     }
 
     public synchronized void closeSession() {
-        if (closed) {
-            return;
-        }
+        if (closed) return;
 
         closed = true;
         paused = true;
-
         vehicleSystem.stopEngine();
 
         KanikiEventBus.publish(
-            "GAME_SESSION_CLOSED",
-            null
-        );
+                "GAME_SESSION_CLOSED", null);
     }
 
     public synchronized boolean isStarted() {
@@ -128,5 +109,9 @@ public final class KanikiGameSession {
 
     public BusinessManagementSystem getBusinessSystem() {
         return businessSystem;
+    }
+
+    public EmployeeManagementSystem getEmployeeSystem() {
+        return employeeSystem;
     }
 }
