@@ -5,6 +5,7 @@ import business.BusinessManagementSystem;
 import business.EmployeeManagementSystem;
 import business.FleetManagementSystem;
 import business.VehicleDealershipSystem;
+import business.GarageManagementSystem;
 import vehicle.YutongD14VehicleSystem;
 
 /**
@@ -19,11 +20,11 @@ public final class KanikiGameSession {
     private final EmployeeManagementSystem employeeSystem;
     private final FleetManagementSystem fleetSystem;
     private final VehicleDealershipSystem dealershipSystem;
+    private final GarageManagementSystem garageSystem;
 
     private boolean sessionStarted;
     private boolean paused;
     private boolean closed;
-
     private double elapsedSeconds;
 
     public KanikiGameSession() {
@@ -45,6 +46,11 @@ public final class KanikiGameSession {
         dealershipSystem =
                 new VehicleDealershipSystem(fleetSystem);
 
+        garageSystem =
+                new GarageManagementSystem(
+                        fleetSystem,
+                        businessSystem.getEconomy());
+
         sessionStarted = false;
         paused = false;
         closed = false;
@@ -52,10 +58,7 @@ public final class KanikiGameSession {
     }
 
     public synchronized boolean startSession() {
-
-        if (closed || sessionStarted) {
-            return false;
-        }
+        if (closed || sessionStarted) return false;
 
         sessionStarted = true;
         paused = false;
@@ -67,51 +70,33 @@ public final class KanikiGameSession {
     }
 
     public synchronized void update(float deltaSeconds) {
-
-        if (!sessionStarted || paused || closed) {
-            return;
-        }
-
-        if (deltaSeconds <= 0.0f) {
-            return;
-        }
+        if (!sessionStarted || paused || closed) return;
+        if (deltaSeconds <= 0.0f) return;
 
         float dt = Math.min(deltaSeconds, 0.25f);
 
         vehicleSystem.update(dt);
-
         elapsedSeconds += dt;
     }
 
     public synchronized void pauseSession() {
-
-        if (!sessionStarted || paused || closed) {
-            return;
-        }
+        if (!sessionStarted || paused || closed) return;
 
         paused = true;
-
         KanikiEventBus.publish(
                 "GAME_SESSION_PAUSED", null);
     }
 
     public synchronized void resumeSession() {
-
-        if (!sessionStarted || !paused || closed) {
-            return;
-        }
+        if (!sessionStarted || !paused || closed) return;
 
         paused = false;
-
         KanikiEventBus.publish(
                 "GAME_SESSION_RESUMED", null);
     }
 
     public synchronized void closeSession() {
-
-        if (closed) {
-            return;
-        }
+        if (closed) return;
 
         closed = true;
         paused = true;
@@ -156,5 +141,9 @@ public final class KanikiGameSession {
 
     public VehicleDealershipSystem getDealershipSystem() {
         return dealershipSystem;
+    }
+
+    public GarageManagementSystem getGarageSystem() {
+        return garageSystem;
     }
 }
