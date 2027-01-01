@@ -13,27 +13,33 @@ workflows:
           java -version
           gradle --version
 
-      - name: Diagnose Android Manifest
+      - name: Build APK and Show Main Error
         script: |
           set +e
-          gradle :app:processDebugMainManifest --stacktrace --warning-mode all 2>&1 | tee manifest-log.txt
-          RESULT=${PIPESTATUS[0]}
-          if [ "$RESULT" -ne 0 ]; then
-            echo "MANIFEST_TASK_FAILED"
-            exit "$RESULT"
+          gradle assembleDebug --stacktrace --warning-mode all --console=plain > apk-build-log.txt 2>&1
+          RESULT=$?
+
+          echo ""
+          echo "========== BUILD RESULT =========="
+
+          if [ "$RESULT" -eq 0 ]; then
+            echo "APK_BUILD_SUCCESS"
+          else
+            echo "APK_BUILD_FAILED"
+            echo ""
+            echo "========== ERROR SUMMARY =========="
+
+            grep -n -i -E \
+              "What went wrong|Execution failed|Could not|Cannot|Unable to|Could not resolve|Could not find|has failed|error:|Caused by:|requires|Minimum supported|unsupported|not found|failed to" \
+              apk-build-log.txt | tail -60
+
+            echo ""
+            echo "========== LAST 80 LINES =========="
+            tail -80 apk-build-log.txt
           fi
 
-      - name: Build Android APK
-        script: |
-          set +e
-          gradle assembleDebug --stacktrace --warning-mode all 2>&1 | tee apk-build-log.txt
-          RESULT=${PIPESTATUS[0]}
-          if [ "$RESULT" -ne 0 ]; then
-            echo "APK_BUILD_FAILED"
-            exit "$RESULT"
-          fi
+          exit "$RESULT"
 
     artifacts:
       - app/build/outputs/apk/debug/*.apk
-      - manifest-log.txt
       - apk-build-log.txt
