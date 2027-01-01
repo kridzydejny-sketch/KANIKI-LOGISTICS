@@ -25,6 +25,7 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
 
+import core.KanikiGameSession;
 import vehicle.YutongD14VehicleSystem;
 import vehicle.YutongD14State;
 
@@ -43,10 +44,16 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private BitmapFont font;
     private Preferences prefs;
 
-    private final YutongD14VehicleSystem vehicle =
-            new YutongD14VehicleSystem();
+    private final KanikiGameSession session =
+            new KanikiGameSession();
 
-    private final Array<Model> models = new Array<Model>();
+    private YutongD14VehicleSystem vehicle;
+
+    private boolean sessionReady;
+
+    private final Array<Model> models =
+            new Array<Model>();
+
     private final Array<ModelInstance> world =
             new Array<ModelInstance>();
 
@@ -62,10 +69,12 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private ModelInstance bodyInstance;
     private ModelInstance windowInstance;
+
     private final ModelInstance[] wheelInstances =
             new ModelInstance[4];
 
     private int steeringMode = WHEEL;
+
     private int wheelPointer = -1;
     private int leftPointer = -1;
     private int rightPointer = -1;
@@ -77,7 +86,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private float steeringAngle;
     private float lastWheelX;
     private float distance;
-    private float roadOffset;
 
     private boolean engineStarted;
     private boolean keyLeft;
@@ -87,10 +95,25 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private int selectedGear = 1;
 
-    private final Vector3 cameraTarget = new Vector3();
+    private final Vector3 cameraTarget =
+            new Vector3();
+
+    private final Vector3 markerPosition =
+            new Vector3();
 
     @Override
     public void create() {
+
+        sessionReady = session.startSession();
+
+        if (!sessionReady) {
+            Gdx.app.error(
+                    "KANIKI LOGISTICS",
+                    "Game session could not start.");
+            return;
+        }
+
+        vehicle = session.getVehicleSystem();
 
         modelBatch = new ModelBatch();
         builder = new ModelBuilder();
@@ -106,7 +129,8 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         steeringMode = prefs.getInteger(
                 "steeringMode", WHEEL);
 
-        if (steeringMode < WHEEL || steeringMode > TILT) {
+        if (steeringMode < WHEEL ||
+                steeringMode > TILT) {
             steeringMode = WHEEL;
         }
 
@@ -139,43 +163,58 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private void createModels() {
 
-        long attr = VertexAttributes.Usage.Position |
+        long attr =
+                VertexAttributes.Usage.Position |
                 VertexAttributes.Usage.Normal;
 
         busBody = builder.createBox(
                 2.5f, 2.5f, 6.5f,
-                new Material(ColorAttribute.createDiffuse(
-                        new Color(0.04f, 0.18f, 0.32f, 1f))),
+                new Material(
+                        ColorAttribute.createDiffuse(
+                                new Color(
+                                        0.04f, 0.18f,
+                                        0.32f, 1f))),
                 attr);
 
         busWindows = builder.createBox(
                 2.53f, 1f, 4.7f,
-                new Material(ColorAttribute.createDiffuse(
-                        new Color(0.08f, 0.17f, 0.22f, 1f))),
+                new Material(
+                        ColorAttribute.createDiffuse(
+                                new Color(
+                                        0.08f, 0.17f,
+                                        0.22f, 1f))),
                 attr);
 
         wheel = builder.createCylinder(
                 0.9f, 0.55f, 0.9f, 20,
-                new Material(ColorAttribute.createDiffuse(
-                        Color.BLACK)),
+                new Material(
+                        ColorAttribute.createDiffuse(
+                                Color.BLACK)),
                 attr);
 
         road = builder.createBox(
                 12f, 0.15f, 220f,
-                new Material(ColorAttribute.createDiffuse(
-                        new Color(0.19f, 0.19f, 0.19f, 1f))),
+                new Material(
+                        ColorAttribute.createDiffuse(
+                                new Color(
+                                        0.19f, 0.19f,
+                                        0.19f, 1f))),
                 attr);
 
         lane = builder.createBox(
                 0.16f, 0.04f, 5f,
-                new Material(ColorAttribute.createDiffuse(
-                        Color.WHITE)),
+                new Material(
+                        ColorAttribute.createDiffuse(
+                                Color.WHITE)),
                 attr);
 
         ground = builder.createBox(
                 300f, 0.2f, 300f,
-                new Material(ColorAttribute.createDiffuse(
-                        new Color(0.18f, 0.35f, 0.15f, 1f))),
+                new Material(
+                        ColorAttribute.createDiffuse(
+                                new Color(
+                                        0.18f, 0.35f,
+                                        0.15f, 1f))),
                 attr);
 
         models.add(busBody);
@@ -188,16 +227,27 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private void createWorld() {
 
-        ModelInstance grass = new ModelInstance(ground);
-        grass.transform.setToTranslation(0f, -0.25f, -80f);
+        ModelInstance grass =
+                new ModelInstance(ground);
+
+        grass.transform.setToTranslation(
+                0f, -0.25f, -80f);
+
         world.add(grass);
 
-        ModelInstance asphalt = new ModelInstance(road);
-        asphalt.transform.setToTranslation(0f, 0f, -80f);
+        ModelInstance asphalt =
+                new ModelInstance(road);
+
+        asphalt.transform.setToTranslation(
+                0f, 0f, -80f);
+
         world.add(asphalt);
 
         for (int i = 0; i < 35; i++) {
-            ModelInstance marker = new ModelInstance(lane);
+
+            ModelInstance marker =
+                    new ModelInstance(lane);
+
             marker.transform.setToTranslation(
                     0f, 0.1f, -i * 6f);
 
@@ -208,21 +258,30 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private void createVehicleInstances() {
 
-        bodyInstance = new ModelInstance(busBody);
-        windowInstance = new ModelInstance(busWindows);
+        bodyInstance =
+                new ModelInstance(busBody);
 
-        for (int i = 0; i < wheelInstances.length; i++) {
-            wheelInstances[i] = new ModelInstance(wheel);
+        windowInstance =
+                new ModelInstance(busWindows);
+
+        for (int i = 0;
+             i < wheelInstances.length; i++) {
+
+            wheelInstances[i] =
+                    new ModelInstance(wheel);
         }
     }
 
     private void setupControls() {
 
-        Gdx.input.setInputProcessor(new InputAdapter() {
+        Gdx.input.setInputProcessor(
+                new InputAdapter() {
 
             @Override
             public boolean touchDown(
-                    int x, int y, int pointer, int button) {
+                    int x, int y,
+                    int pointer, int button) {
+
                 handleTouchDown(x, y, pointer);
                 return true;
             }
@@ -230,13 +289,16 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             @Override
             public boolean touchDragged(
                     int x, int y, int pointer) {
+
                 handleTouchDragged(x, pointer);
                 return true;
             }
 
             @Override
             public boolean touchUp(
-                    int x, int y, int pointer, int button) {
+                    int x, int y,
+                    int pointer, int button) {
+
                 handleTouchUp(pointer);
                 return true;
             }
@@ -245,16 +307,24 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             public boolean keyDown(int key) {
 
                 if (key == Input.Keys.LEFT ||
-                        key == Input.Keys.A) keyLeft = true;
+                        key == Input.Keys.A) {
+                    keyLeft = true;
+                }
 
                 if (key == Input.Keys.RIGHT ||
-                        key == Input.Keys.D) keyRight = true;
+                        key == Input.Keys.D) {
+                    keyRight = true;
+                }
 
                 if (key == Input.Keys.UP ||
-                        key == Input.Keys.W) keyAccelerate = true;
+                        key == Input.Keys.W) {
+                    keyAccelerate = true;
+                }
 
                 if (key == Input.Keys.DOWN ||
-                        key == Input.Keys.S) keyBrake = true;
+                        key == Input.Keys.S) {
+                    keyBrake = true;
+                }
 
                 return true;
             }
@@ -263,16 +333,24 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             public boolean keyUp(int key) {
 
                 if (key == Input.Keys.LEFT ||
-                        key == Input.Keys.A) keyLeft = false;
+                        key == Input.Keys.A) {
+                    keyLeft = false;
+                }
 
                 if (key == Input.Keys.RIGHT ||
-                        key == Input.Keys.D) keyRight = false;
+                        key == Input.Keys.D) {
+                    keyRight = false;
+                }
 
                 if (key == Input.Keys.UP ||
-                        key == Input.Keys.W) keyAccelerate = false;
+                        key == Input.Keys.W) {
+                    keyAccelerate = false;
+                }
 
                 if (key == Input.Keys.DOWN ||
-                        key == Input.Keys.S) keyBrake = false;
+                        key == Input.Keys.S) {
+                    keyBrake = false;
+                }
 
                 return true;
             }
@@ -292,52 +370,65 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         float w = Gdx.graphics.getWidth();
         float h = Gdx.graphics.getHeight();
 
-        // Change steering mode
         if (x > w * 0.82f && y > h * 0.82f) {
 
-            steeringMode = (steeringMode + 1) % 3;
+            steeringMode =
+                    (steeringMode + 1) % 3;
 
-            prefs.putInteger("steeringMode", steeringMode);
+            prefs.putInteger(
+                    "steeringMode", steeringMode);
+
             prefs.flush();
 
             clearSteeringPointers();
             return;
         }
 
-        // Engine start / stop button
-        if (x > w * 0.43f && x < w * 0.57f &&
+        if (x > w * 0.43f &&
+                x < w * 0.57f &&
                 y > h * 0.82f) {
 
             if (engineStarted) {
+
                 vehicle.stopEngine();
                 engineStarted = false;
+
             } else {
-                engineStarted = vehicle.startEngine();
+
+                engineStarted =
+                        vehicle.startEngine();
 
                 if (engineStarted) {
                     vehicle.selectGear(selectedGear);
                 }
             }
+
             return;
         }
 
-        // Gear selector
-        if (x > w * 0.35f && x < w * 0.65f &&
-                y > h * 0.68f && y < h * 0.82f) {
+        if (x > w * 0.35f &&
+                x < w * 0.65f &&
+                y > h * 0.68f &&
+                y < h * 0.82f) {
 
             int gear = MathUtils.clamp(
-                    (int)((x - w * 0.35f) /
-                    (w * 0.30f) * 8f) - 1,
+                    (int)(
+                        (x - w * 0.35f) /
+                        (w * 0.30f) * 8f
+                    ) - 1,
                     -1, 6);
 
-            if (Math.abs(vehicle.getState().getSpeedKmh()) < 1f) {
+            if (Math.abs(
+                    vehicle.getState().getSpeedKmh()
+                ) < 1f) {
+
                 selectedGear = gear;
                 vehicle.selectGear(gear);
             }
+
             return;
         }
 
-        // Accelerator and brake
         if (y < h * 0.43f && x > w * 0.48f) {
 
             if (x < w * 0.75f) {
@@ -345,10 +436,10 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             } else {
                 brakePointer = pointer;
             }
+
             return;
         }
 
-        // Steering wheel
         if (steeringMode == WHEEL) {
 
             float cx = w * 0.16f;
@@ -358,14 +449,14 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             float dx = x - cx;
             float dy = y - cy;
 
-            if (dx * dx + dy * dy <= radius * radius) {
+            if (dx * dx + dy * dy <=
+                    radius * radius) {
+
                 wheelPointer = pointer;
                 lastWheelX = x;
             }
-        }
 
-        // Arrow steering
-        else if (steeringMode == ARROWS &&
+        } else if (steeringMode == ARROWS &&
                 y < h * 0.48f) {
 
             if (x < w * 0.22f) {
@@ -376,7 +467,8 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         }
     }
 
-    private void handleTouchDragged(int x, int pointer) {
+    private void handleTouchDragged(
+            int x, int pointer) {
 
         if (pointer == wheelPointer &&
                 steeringMode == WHEEL) {
@@ -384,7 +476,8 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             float difference = x - lastWheelX;
 
             steeringAngle = MathUtils.clamp(
-                    steeringAngle + difference * 0.75f,
+                    steeringAngle +
+                    difference * 0.75f,
                     -135f, 135f);
 
             lastWheelX = x;
@@ -393,11 +486,25 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private void handleTouchUp(int pointer) {
 
-        if (pointer == wheelPointer) wheelPointer = -1;
-        if (pointer == leftPointer) leftPointer = -1;
-        if (pointer == rightPointer) rightPointer = -1;
-        if (pointer == acceleratorPointer) acceleratorPointer = -1;
-        if (pointer == brakePointer) brakePointer = -1;
+        if (pointer == wheelPointer) {
+            wheelPointer = -1;
+        }
+
+        if (pointer == leftPointer) {
+            leftPointer = -1;
+        }
+
+        if (pointer == rightPointer) {
+            rightPointer = -1;
+        }
+
+        if (pointer == acceleratorPointer) {
+            acceleratorPointer = -1;
+        }
+
+        if (pointer == brakePointer) {
+            brakePointer = -1;
+        }
     }
 
     private void clearSteeringPointers() {
@@ -413,13 +520,17 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private void updateGame(float delta) {
 
         boolean accelerating =
-                acceleratorPointer != -1 || keyAccelerate;
+                acceleratorPointer != -1 ||
+                keyAccelerate;
 
         boolean braking =
-                brakePointer != -1 || keyBrake;
+                brakePointer != -1 ||
+                keyBrake;
 
         if (accelerating && !engineStarted) {
-            engineStarted = vehicle.startEngine();
+
+            engineStarted =
+                    vehicle.startEngine();
 
             if (engineStarted) {
                 vehicle.selectGear(selectedGear);
@@ -427,22 +538,26 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         }
 
         vehicle.setAccelerator(
-                engineStarted && accelerating ? 1f : 0f);
+                engineStarted && accelerating
+                        ? 1f : 0f);
 
-        vehicle.setBrake(braking ? 1f : 0f);
+        vehicle.setBrake(
+                braking ? 1f : 0f);
 
         if (steeringMode == WHEEL) {
 
             if (wheelPointer == -1) {
+
                 steeringAngle = MathUtils.lerp(
-                        steeringAngle, 0f,
+                        steeringAngle,
+                        0f,
                         Math.min(1f, delta * 2.5f));
             }
 
-            steeringInput = steeringAngle / 135f;
-        }
+            steeringInput =
+                    steeringAngle / 135f;
 
-        else if (steeringMode == ARROWS) {
+        } else if (steeringMode == ARROWS) {
 
             steeringInput = 0f;
 
@@ -453,40 +568,45 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             if (rightPointer != -1 || keyRight) {
                 steeringInput += 1f;
             }
-        }
 
-        else {
+        } else {
+
             steeringInput = MathUtils.clamp(
                     -Gdx.input.getAccelerometerY() / 5f,
                     -1f, 1f);
         }
 
         vehicle.setSteering(steeringInput);
-        vehicle.update(delta);
 
-        YutongD14State state = vehicle.getState();
+        // Session ndiyo inayo-update gari.
+        // Usiite vehicle.update() hapa tena.
+        session.update(delta);
 
-        float speed = Math.abs(state.getSpeedKmh());
+        YutongD14State state =
+                vehicle.getState();
 
-        // Bus movement
+        float speed =
+                Math.abs(state.getSpeedKmh());
+
         busX += steeringInput *
                 (1.2f + speed * 0.018f) * delta;
 
-        busX = MathUtils.clamp(busX, -4.5f, 4.5f);
+        busX = MathUtils.clamp(
+                busX, -4.5f, 4.5f);
 
-        // Moving road markings
-        float movement = speed * delta * 0.45f;
-        roadOffset += movement;
+        float movement =
+                speed * delta * 0.45f;
 
         for (ModelInstance marker : laneMarkers) {
 
             marker.transform.translate(
                     0f, 0f, movement);
 
-            Vector3 position = new Vector3();
-            marker.transform.getTranslation(position);
+            marker.transform.getTranslation(
+                    markerPosition);
 
-            if (position.z > 12f) {
+            if (markerPosition.z > 12f) {
+
                 marker.transform.setToTranslation(
                         0f, 0.1f, -204f);
             }
@@ -508,8 +628,13 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     @Override
     public void render() {
 
+        if (!sessionReady) {
+            return;
+        }
+
         float delta = Math.min(
-                Gdx.graphics.getDeltaTime(), 0.05f);
+                Gdx.graphics.getDeltaTime(),
+                0.05f);
 
         updateGame(delta);
 
@@ -544,28 +669,43 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         bodyInstance.transform.setToTranslation(
                 busX, 1.65f, 0f);
 
-        modelBatch.render(bodyInstance, environment);
+        modelBatch.render(
+                bodyInstance, environment);
 
         windowInstance.transform.setToTranslation(
                 busX, 2.55f, 0f);
 
-        modelBatch.render(windowInstance, environment);
+        modelBatch.render(
+                windowInstance, environment);
 
-        renderWheel(0, busX - 1.2f, 0.65f, 2f);
-        renderWheel(1, busX + 1.2f, 0.65f, 2f);
-        renderWheel(2, busX - 1.2f, 0.65f, -2f);
-        renderWheel(3, busX + 1.2f, 0.65f, -2f);
+        renderWheel(
+                0, busX - 1.2f, 0.65f, 2f);
+
+        renderWheel(
+                1, busX + 1.2f, 0.65f, 2f);
+
+        renderWheel(
+                2, busX - 1.2f, 0.65f, -2f);
+
+        renderWheel(
+                3, busX + 1.2f, 0.65f, -2f);
     }
 
     private void renderWheel(
-            int index, float x, float y, float z) {
+            int index,
+            float x, float y, float z) {
 
-        ModelInstance instance = wheelInstances[index];
+        ModelInstance instance =
+                wheelInstances[index];
 
-        instance.transform.setToTranslation(x, y, z);
-        instance.transform.rotate(Vector3.Z, 90f);
+        instance.transform.setToTranslation(
+                x, y, z);
 
-        modelBatch.render(instance, environment);
+        instance.transform.rotate(
+                Vector3.Z, 90f);
+
+        modelBatch.render(
+                instance, environment);
     }
 
     private String gearName() {
@@ -578,70 +718,98 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
     private String steeringName() {
 
-        if (steeringMode == WHEEL) return "STEERING WHEEL";
-        if (steeringMode == ARROWS) return "ARROW BUTTONS";
+        if (steeringMode == WHEEL) {
+            return "STEERING WHEEL";
+        }
+
+        if (steeringMode == ARROWS) {
+            return "ARROW BUTTONS";
+        }
 
         return "TILT STEERING";
     }
 
     private void renderHud() {
 
-        YutongD14State state = vehicle.getState();
+        YutongD14State state =
+                vehicle.getState();
 
         batch.begin();
 
         font.setColor(Color.WHITE);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "KANIKI LOGISTICS",
-                25, Gdx.graphics.getHeight() - 25);
+                25,
+                Gdx.graphics.getHeight() - 25);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "SPEED: " +
-                (int)Math.abs(state.getSpeedKmh()) + " km/h",
-                25, Gdx.graphics.getHeight() - 60);
+                (int)Math.abs(state.getSpeedKmh()) +
+                " km/h",
+                25,
+                Gdx.graphics.getHeight() - 60);
 
-        font.draw(batch,
-                "RPM: " + (int)state.getEngineRpm(),
-                25, Gdx.graphics.getHeight() - 90);
+        font.draw(
+                batch,
+                "RPM: " +
+                (int)state.getEngineRpm(),
+                25,
+                Gdx.graphics.getHeight() - 90);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "FUEL: " +
                 (int)state.getFuelLitres() + " L",
-                25, Gdx.graphics.getHeight() - 120);
+                25,
+                Gdx.graphics.getHeight() - 120);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "DISTANCE: " +
-                String.format("%.2f", distance) + " km",
-                25, Gdx.graphics.getHeight() - 150);
+                String.format("%.2f", distance) +
+                " km",
+                25,
+                Gdx.graphics.getHeight() - 150);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "GEAR: " + gearName(),
                 Gdx.graphics.getWidth() * 0.43f,
                 Gdx.graphics.getHeight() - 25);
 
-        font.draw(batch,
-                "ENGINE: " + (engineStarted ? "ON" : "OFF"),
+        font.draw(
+                batch,
+                "ENGINE: " +
+                (engineStarted ? "ON" : "OFF"),
                 Gdx.graphics.getWidth() * 0.43f,
                 Gdx.graphics.getHeight() - 55);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "MODE: " + steeringName(),
                 Gdx.graphics.getWidth() * 0.70f,
                 Gdx.graphics.getHeight() - 25);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "CHANGE MODE",
                 Gdx.graphics.getWidth() * 0.78f,
                 Gdx.graphics.getHeight() - 55);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "ACCELERATOR",
-                Gdx.graphics.getWidth() * 0.51f, 35);
+                Gdx.graphics.getWidth() * 0.51f,
+                35);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "BRAKE",
-                Gdx.graphics.getWidth() * 0.83f, 35);
+                Gdx.graphics.getWidth() * 0.83f,
+                35);
 
         batch.end();
     }
@@ -654,7 +822,9 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         shapes.setProjectionMatrix(
                 batch.getProjectionMatrix());
 
-        shapes.begin(ShapeRenderer.ShapeType.Line);
+        shapes.begin(
+                ShapeRenderer.ShapeType.Line);
+
         shapes.setColor(Color.WHITE);
 
         if (steeringMode == WHEEL) {
@@ -663,18 +833,21 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
             float cy = h * 0.22f;
             float radius = Math.min(w, h) * 0.15f;
 
-            shapes.circle(cx, cy, radius, 48);
+            shapes.circle(
+                    cx, cy, radius, 48);
 
             float angle =
-                    steeringAngle * MathUtils.degreesToRadians;
+                    steeringAngle *
+                    MathUtils.degreesToRadians;
 
             shapes.line(
                     cx, cy,
-                    cx + MathUtils.cos(angle) * radius * 0.82f,
-                    cy + MathUtils.sin(angle) * radius * 0.82f);
-        }
+                    cx + MathUtils.cos(angle) *
+                    radius * 0.82f,
+                    cy + MathUtils.sin(angle) *
+                    radius * 0.82f);
 
-        else if (steeringMode == ARROWS) {
+        } else if (steeringMode == ARROWS) {
 
             shapes.rect(
                     w * 0.04f, h * 0.08f,
@@ -701,22 +874,29 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         if (steeringMode == ARROWS) {
 
-            font.draw(batch, "LEFT",
+            font.draw(
+                    batch, "LEFT",
                     w * 0.08f, h * 0.25f);
 
-            font.draw(batch, "RIGHT",
+            font.draw(
+                    batch, "RIGHT",
                     w * 0.25f, h * 0.25f);
         }
 
-        font.draw(batch,
-                engineStarted ? "STOP ENGINE" : "START ENGINE",
+        font.draw(
+                batch,
+                engineStarted
+                        ? "STOP ENGINE"
+                        : "START ENGINE",
                 w * 0.435f, h * 0.90f);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "STEERING MODE",
                 w * 0.82f, h * 0.90f);
 
-        font.draw(batch,
+        font.draw(
+                batch,
                 "GEAR: R  N  1  2  3  4  5  6",
                 w * 0.35f, h * 0.74f);
 
@@ -726,18 +906,53 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     @Override
     public void resize(int width, int height) {
 
+        if (camera == null) {
+            return;
+        }
+
         camera.viewportWidth = width;
         camera.viewportHeight = height;
         camera.update();
     }
 
     @Override
+    public void pause() {
+
+        if (sessionReady) {
+            session.pauseSession();
+        }
+    }
+
+    @Override
+    public void resume() {
+
+        if (sessionReady) {
+            session.resumeSession();
+        }
+    }
+
+    @Override
     public void dispose() {
 
-        modelBatch.dispose();
-        batch.dispose();
-        shapes.dispose();
-        font.dispose();
+        if (sessionReady) {
+            session.closeSession();
+        }
+
+        if (modelBatch != null) {
+            modelBatch.dispose();
+        }
+
+        if (batch != null) {
+            batch.dispose();
+        }
+
+        if (shapes != null) {
+            shapes.dispose();
+        }
+
+        if (font != null) {
+            font.dispose();
+        }
 
         for (Model model : models) {
             model.dispose();
