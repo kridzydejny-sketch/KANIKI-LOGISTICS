@@ -1,12 +1,15 @@
 
 package vehicle;
 
+import world.RoadEnvironmentSystem;
+
 /**
  * KANIKI LOGISTICS
  * YUTONG D14 - CENTRAL VEHICLE SYSTEM
  *
  * Coordinates driving, vehicle state, dynamics,
- * road hazards, dashboard, lighting and passenger services.
+ * road conditions, hazards, dashboard, lighting
+ * and passenger services.
  *
  * Java 8 compatible.
  */
@@ -18,6 +21,9 @@ public final class YutongD14VehicleSystem {
     private final BusLightingCustomization lighting;
     private final PassengerServiceSystem passengerService;
 
+    // Dedicated environment for the player's Yutong D14.
+    private final RoadEnvironmentSystem roadEnvironment;
+
     private boolean initialized;
     private float engineTemperatureC;
 
@@ -27,6 +33,7 @@ public final class YutongD14VehicleSystem {
         dynamics = new YutongD14VehicleDynamics();
         lighting = new BusLightingCustomization();
         passengerService = new PassengerServiceSystem();
+        roadEnvironment = new RoadEnvironmentSystem();
 
         engineTemperatureC = 25.0f;
         initialized = true;
@@ -34,7 +41,10 @@ public final class YutongD14VehicleSystem {
 
     /** Main update called once per game frame. */
     public synchronized void update(float deltaSeconds) {
-        if (!initialized || deltaSeconds <= 0.0f) {
+        if (!initialized
+                || Float.isNaN(deltaSeconds)
+                || Float.isInfinite(deltaSeconds)
+                || deltaSeconds <= 0.0f) {
             return;
         }
 
@@ -53,12 +63,20 @@ public final class YutongD14VehicleSystem {
             state.getSuspensionHealth()
         );
 
+        // Update the same road environment used by the player's bus.
+        roadEnvironment.update(
+            Math.abs(state.getSpeedKmh()),
+            dt
+        );
+
         updateEngineTemperature(dt);
     }
 
     private void updateEngineTemperature(float dt) {
         if (state.isEngineRunning()) {
-            float speedFactor = Math.abs(state.getSpeedKmh()) / 100.0f;
+            float speedFactor =
+                Math.abs(state.getSpeedKmh()) / 100.0f;
+
             float target = 82.0f + speedFactor * 12.0f;
 
             if (state.getEngineHealth() < 40.0f) {
@@ -108,9 +126,48 @@ public final class YutongD14VehicleSystem {
         drivingController.selectGear(gear);
     }
 
+    // ROAD AND WEATHER
+
+    public synchronized void setRoadSurface(
+            RoadEnvironmentSystem.Surface surface) {
+        roadEnvironment.setSurface(surface);
+    }
+
+    public synchronized void setWeather(
+            RoadEnvironmentSystem.Weather weather) {
+        roadEnvironment.setWeather(weather);
+    }
+
+    public RoadEnvironmentSystem getRoadEnvironment() {
+        return roadEnvironment;
+    }
+
+    public float getVehicleDirtiness() {
+        return roadEnvironment.getTotalDirtiness();
+    }
+
+    public float getVehicleDustLevel() {
+        return roadEnvironment.getDustLevel();
+    }
+
+    public float getVehicleMudLevel() {
+        return roadEnvironment.getMudLevel();
+    }
+
+    public float getVehicleTyreGrip() {
+        return roadEnvironment.getTyreGrip();
+    }
+
+    public float getRoadVisibility() {
+        return roadEnvironment.getVisibility();
+    }
+
+    public synchronized void washVehicleExterior() {
+        roadEnvironment.washVehicle();
+    }
+
     // ROAD HAZARDS
 
-    /** Safe to call repeatedly while approaching a hazard. */
     public RoadHazardSystem.HazardResponse evaluateHazard(
             RoadHazardSystem.Hazard hazard) {
 
@@ -121,8 +178,7 @@ public final class YutongD14VehicleSystem {
     }
 
     /**
-     * Call exactly once when the bus physically crosses
-     * or hits the hazard, not every frame.
+     * Call once when the bus physically hits a hazard.
      */
     public synchronized void applyHazardImpact(
             RoadHazardSystem.Hazard hazard) {
