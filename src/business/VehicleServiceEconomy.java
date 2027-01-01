@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * KANIKI LOGISTICS
- * Business Economy and Vehicle Services
+ * BUSINESS ECONOMY AND VEHICLE SERVICES
  * Java 8 compatible.
  */
 public class VehicleServiceEconomy {
@@ -22,6 +22,7 @@ public class VehicleServiceEconomy {
         CAR_WASH_EXPENSE,
         CAR_WASH_INCOME,
         OTHER_OPERATING_INCOME,
+        OTHER_OPERATING_EXPENSE,
         EMPLOYEE_SALARY
     }
 
@@ -167,7 +168,9 @@ public class VehicleServiceEconomy {
 
         double cost = price * litres;
 
-        if (!canAfford(cost)) return false;
+        if (!isValidAmount(cost) || !canAfford(cost)) {
+            return false;
+        }
 
         companyCash -= cost;
         operatingExpenses += cost;
@@ -191,7 +194,8 @@ public class VehicleServiceEconomy {
 
         double purchaseCost = costPerLitre * litres;
 
-        if (!canAfford(purchaseCost)) return false;
+        if (!isValidAmount(purchaseCost)
+                || !canAfford(purchaseCost)) return false;
 
         companyCash -= purchaseCost;
 
@@ -222,11 +226,14 @@ public class VehicleServiceEconomy {
 
         double revenue = price * litres;
 
-        double inventoryValue = type == FuelType.DIESEL
-                ? dieselInventoryValue : petrolInventoryValue;
+        if (!isValidAmount(revenue)) return false;
 
+        double inventoryValue = getFuelInventoryValue(type);
         double costOfGoodsSold =
                 inventoryValue * (litres / stock);
+
+        if (!isValidAmount(costOfGoodsSold)
+                && costOfGoodsSold != 0) return false;
 
         if (type == FuelType.DIESEL) {
             dieselStockLitres -= litres;
@@ -381,6 +388,15 @@ public class VehicleServiceEconomy {
                                       double amount) {
         return receiveIncome(
                 TransactionType.OTHER_OPERATING_INCOME,
+                description, amount);
+    }
+
+    // OTHER BUSINESS EXPENSES
+
+    public boolean recordBusinessExpense(String description,
+                                         double amount) {
+        return payExpense(
+                TransactionType.OTHER_OPERATING_EXPENSE,
                 description, amount);
     }
 
