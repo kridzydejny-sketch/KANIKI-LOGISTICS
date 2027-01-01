@@ -1,265 +1,757 @@
 
-package core;
+package com.kanikilogistics.game;
 
-import business.BusinessManagementSystem;
-import business.EmployeeManagementSystem;
-import business.FleetManagementSystem;
-import business.VehicleDealershipSystem;
-import business.GarageManagementSystem;
-import business.PlayerVehicleGarageSystem;
-import business.FuelStationManagementSystem;
-import business.CarWashManagementSystem;
+import com.badlogic.gdx.ApplicationAdapter;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.Preferences;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.graphics.VertexAttributes;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.graphics.g3d.Environment;
+import com.badlogic.gdx.graphics.g3d.Model;
+import com.badlogic.gdx.graphics.g3d.ModelBatch;
+import com.badlogic.gdx.graphics.g3d.ModelInstance;
+import com.badlogic.gdx.graphics.g3d.Material;
+import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
+import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
+import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
+import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.utils.Array;
 
+import core.KanikiGameSession;
 import vehicle.YutongD14VehicleSystem;
-import vehicle.VehicleRoadConditionSystem;
+import vehicle.YutongD14State;
 
-import world.TanzaniaWorld;
+public class KanikiLogisticsGame extends ApplicationAdapter {
 
-/**
- * KANIKI LOGISTICS
- * CENTRAL GAME SESSION
- * Java 8 compatible.
- */
-public final class KanikiGameSession {
+    private static final int WHEEL = 0;
+    private static final int ARROWS = 1;
+    private static final int TILT = 2;
 
-    private final YutongD14VehicleSystem vehicleSystem;
-    private final BusinessManagementSystem businessSystem;
-    private final EmployeeManagementSystem employeeSystem;
-    private final FleetManagementSystem fleetSystem;
-    private final VehicleDealershipSystem dealershipSystem;
-    private final GarageManagementSystem garageSystem;
-    private final PlayerVehicleGarageSystem playerGarageSystem;
-    private final FuelStationManagementSystem fuelStationSystem;
-    private final VehicleRoadConditionSystem roadConditionSystem;
-    private final CarWashManagementSystem carWashSystem;
-    private final TanzaniaWorld tanzaniaWorld;
+    private PerspectiveCamera camera;
+    private ModelBatch modelBatch;
+    private Environment environment;
+    private ModelBuilder builder;
+    private SpriteBatch batch;
+    private ShapeRenderer shapes;
+    private BitmapFont font;
+    private Preferences prefs;
 
-    private TanzaniaWorld.Route selectedRoute;
+    // Main game session: business, fleet and vehicle systems.
+    private final KanikiGameSession session =
+            new KanikiGameSession();
 
-    private boolean sessionStarted;
-    private boolean paused;
-    private boolean closed;
-    private double elapsedSeconds;
+    private YutongD14VehicleSystem vehicle;
 
-    public KanikiGameSession() {
+    private final Array<Model> models = new Array<Model>();
+    private final Array<ModelInstance> world =
+            new Array<ModelInstance>();
+    private final Array<ModelInstance> laneMarkers =
+            new Array<ModelInstance>();
 
-        vehicleSystem = new YutongD14VehicleSystem();
+    private Model busBody;
+    private Model busWindows;
+    private Model wheel;
+    private Model road;
+    private Model lane;
+    private Model ground;
 
-        businessSystem =
-                new BusinessManagementSystem(0.0);
+    private ModelInstance bodyInstance;
+    private ModelInstance windowInstance;
+    private final ModelInstance[] wheelInstances =
+            new ModelInstance[4];
 
-        employeeSystem =
-                new EmployeeManagementSystem(
-                        businessSystem.getEconomy());
+    private int steeringMode = WHEEL;
+    private int wheelPointer = -1;
+    private int leftPointer = -1;
+    private int rightPointer = -1;
+    private int acceleratorPointer = -1;
+    private int brakePointer = -1;
 
-        fleetSystem =
-                new FleetManagementSystem(
-                        businessSystem,
-                        employeeSystem);
+    private float busX;
+    private float steeringInput;
+    private float steeringAngle;
+    private float lastWheelX;
+    private float distance;
 
-        dealershipSystem =
-                new VehicleDealershipSystem(fleetSystem);
+    private boolean engineStarted;
+    private boolean keyLeft;
+    private boolean keyRight;
+    private boolean keyAccelerate;
+    private boolean keyBrake;
+    private boolean sessionReady;
 
-        garageSystem =
-                new GarageManagementSystem(
-                        fleetSystem,
-                        businessSystem.getEconomy());
+    private int selectedGear = 1;
 
-        playerGarageSystem =
-                new PlayerVehicleGarageSystem(
-                        vehicleSystem,
-                        businessSystem.getEconomy());
+    private final Vector3 cameraTarget = new Vector3();
+    private final Vector3 markerPosition = new Vector3();
 
-        fuelStationSystem =
-                new FuelStationManagementSystem(
-                        businessSystem.getEconomy());
+    @Override
+    public void create() {
 
-        roadConditionSystem =
-                new VehicleRoadConditionSystem(fleetSystem);
+        // Start the shared game session.
+        sessionReady = session.startSession();
 
-        carWashSystem =
-                new CarWashManagementSystem(
-                        fleetSystem,
-                        businessSystem.getEconomy(),
-                        roadConditionSystem,
-                        vehicleSystem);
-
-        tanzaniaWorld = new TanzaniaWorld();
-
-        selectedRoute = null;
-        sessionStarted = false;
-        paused = false;
-        closed = false;
-        elapsedSeconds = 0.0;
-    }
-
-    // SESSION CONTROL
-
-    public synchronized boolean startSession() {
-        if (closed || sessionStarted) return false;
-
-        sessionStarted = true;
-        paused = false;
-
-        KanikiEventBus.publish(
-                "GAME_SESSION_STARTED", null);
-
-        return true;
-    }
-
-    public synchronized void update(float deltaSeconds) {
-
-        if (!sessionStarted || paused || closed) return;
-
-        if (Float.isNaN(deltaSeconds)
-                || Float.isInfinite(deltaSeconds)
-                || deltaSeconds <= 0.0f) {
+        if (!sessionReady) {
+            Gdx.app.error("KANIKI LOGISTICS",
+                    "Game session could not start.");
             return;
         }
 
-        float dt = Math.min(deltaSeconds, 0.25f);
+        vehicle = session.getVehicleSystem();
 
-        vehicleSystem.update(dt);
-        roadConditionSystem.removeSoldVehicleData();
+        modelBatch = new ModelBatch();
+        builder = new ModelBuilder();
+        batch = new SpriteBatch();
+        shapes = new ShapeRenderer();
+        font = new BitmapFont();
 
-        elapsedSeconds += dt;
-    }
+        font.getData().setScale(1.15f);
 
-    public synchronized void pauseSession() {
-        if (!sessionStarted || paused || closed) return;
+        prefs = Gdx.app.getPreferences(
+                "kaniki-logistics-settings");
 
-        paused = true;
+        steeringMode = prefs.getInteger(
+                "steeringMode", WHEEL);
 
-        KanikiEventBus.publish(
-                "GAME_SESSION_PAUSED", null);
-    }
-
-    public synchronized void resumeSession() {
-        if (!sessionStarted || !paused || closed) return;
-
-        paused = false;
-
-        KanikiEventBus.publish(
-                "GAME_SESSION_RESUMED", null);
-    }
-
-    public synchronized void closeSession() {
-        if (closed) return;
-
-        closed = true;
-        paused = true;
-
-        vehicleSystem.stopEngine();
-
-        KanikiEventBus.publish(
-                "GAME_SESSION_CLOSED", null);
-    }
-
-    // SESSION STATUS
-
-    public synchronized boolean isStarted() {
-        return sessionStarted;
-    }
-
-    public synchronized boolean isPaused() {
-        return paused;
-    }
-
-    public synchronized boolean isClosed() {
-        return closed;
-    }
-
-    public synchronized double getElapsedSeconds() {
-        return elapsedSeconds;
-    }
-
-    // TANZANIA WORLD AND ROUTES
-
-    public TanzaniaWorld getTanzaniaWorld() {
-        return tanzaniaWorld;
-    }
-
-    public synchronized boolean selectRoute(
-            String fromCityId,
-            String toCityId) {
-
-        if (closed || fromCityId == null || toCityId == null) {
-            return false;
+        if (steeringMode < WHEEL || steeringMode > TILT) {
+            steeringMode = WHEEL;
         }
 
-        for (TanzaniaWorld.Route route :
-                tanzaniaWorld.getRoutes()) {
+        camera = new PerspectiveCamera(
+                67,
+                Gdx.graphics.getWidth(),
+                Gdx.graphics.getHeight());
 
-            boolean forward =
-                    route.getFromId().equalsIgnoreCase(fromCityId)
-                    && route.getToId().equalsIgnoreCase(toCityId);
+        camera.position.set(0f, 7f, 13f);
+        camera.lookAt(0f, 1f, -8f);
+        camera.near = 0.1f;
+        camera.far = 300f;
+        camera.update();
 
-            boolean reverse =
-                    route.getFromId().equalsIgnoreCase(toCityId)
-                    && route.getToId().equalsIgnoreCase(fromCityId);
+        environment = new Environment();
 
-            if (forward || reverse) {
-                selectedRoute = route;
+        environment.set(new ColorAttribute(
+                ColorAttribute.AmbientLight,
+                0.75f, 0.75f, 0.75f, 1f));
 
-                KanikiEventBus.publish(
-                        "ROUTE_SELECTED", selectedRoute);
+        environment.add(new DirectionalLight().set(
+                1f, 1f, 1f,
+                -0.5f, -1f, -0.4f));
+
+        createModels();
+        createWorld();
+        createVehicleInstances();
+        setupControls();
+    }
+
+    private void createModels() {
+
+        long attr = VertexAttributes.Usage.Position |
+                VertexAttributes.Usage.Normal;
+
+        busBody = builder.createBox(
+                2.5f, 2.5f, 6.5f,
+                new Material(ColorAttribute.createDiffuse(
+                        new Color(0.04f, 0.18f, 0.32f, 1f))),
+                attr);
+
+        busWindows = builder.createBox(
+                2.53f, 1f, 4.7f,
+                new Material(ColorAttribute.createDiffuse(
+                        new Color(0.08f, 0.17f, 0.22f, 1f))),
+                attr);
+
+        wheel = builder.createCylinder(
+                0.9f, 0.55f, 0.9f, 20,
+                new Material(ColorAttribute.createDiffuse(
+                        Color.BLACK)),
+                attr);
+
+        road = builder.createBox(
+                12f, 0.15f, 220f,
+                new Material(ColorAttribute.createDiffuse(
+                        new Color(0.19f, 0.19f, 0.19f, 1f))),
+                attr);
+
+        lane = builder.createBox(
+                0.16f, 0.04f, 5f,
+                new Material(ColorAttribute.createDiffuse(
+                        Color.WHITE)),
+                attr);
+
+        ground = builder.createBox(
+                300f, 0.2f, 300f,
+                new Material(ColorAttribute.createDiffuse(
+                        new Color(0.18f, 0.35f, 0.15f, 1f))),
+                attr);
+
+        models.add(busBody);
+        models.add(busWindows);
+        models.add(wheel);
+        models.add(road);
+        models.add(lane);
+        models.add(ground);
+    }
+
+    private void createWorld() {
+
+        ModelInstance grass = new ModelInstance(ground);
+        grass.transform.setToTranslation(0f, -0.25f, -80f);
+        world.add(grass);
+
+        ModelInstance asphalt = new ModelInstance(road);
+        asphalt.transform.setToTranslation(0f, 0f, -80f);
+        world.add(asphalt);
+
+        for (int i = 0; i < 35; i++) {
+            ModelInstance marker = new ModelInstance(lane);
+            marker.transform.setToTranslation(
+                    0f, 0.1f, -i * 6f);
+
+            laneMarkers.add(marker);
+            world.add(marker);
+        }
+    }
+
+    private void createVehicleInstances() {
+
+        bodyInstance = new ModelInstance(busBody);
+        windowInstance = new ModelInstance(busWindows);
+
+        for (int i = 0; i < wheelInstances.length; i++) {
+            wheelInstances[i] = new ModelInstance(wheel);
+        }
+    }
+
+    private void setupControls() {
+
+        Gdx.input.setInputProcessor(new InputAdapter() {
+
+            @Override
+            public boolean touchDown(
+                    int x, int y, int pointer, int button) {
+                handleTouchDown(x, y, pointer);
+                return true;
+            }
+
+            @Override
+            public boolean touchDragged(
+                    int x, int y, int pointer) {
+                handleTouchDragged(x, pointer);
+                return true;
+            }
+
+            @Override
+            public boolean touchUp(
+                    int x, int y, int pointer, int button) {
+                handleTouchUp(pointer);
+                return true;
+            }
+
+            @Override
+            public boolean keyDown(int key) {
+
+                if (key == Input.Keys.LEFT ||
+                        key == Input.Keys.A) keyLeft = true;
+
+                if (key == Input.Keys.RIGHT ||
+                        key == Input.Keys.D) keyRight = true;
+
+                if (key == Input.Keys.UP ||
+                        key == Input.Keys.W) keyAccelerate = true;
+
+                if (key == Input.Keys.DOWN ||
+                        key == Input.Keys.S) keyBrake = true;
 
                 return true;
             }
+
+            @Override
+            public boolean keyUp(int key) {
+
+                if (key == Input.Keys.LEFT ||
+                        key == Input.Keys.A) keyLeft = false;
+
+                if (key == Input.Keys.RIGHT ||
+                        key == Input.Keys.D) keyRight = false;
+
+                if (key == Input.Keys.UP ||
+                        key == Input.Keys.W) keyAccelerate = false;
+
+                if (key == Input.Keys.DOWN ||
+                        key == Input.Keys.S) keyBrake = false;
+
+                return true;
+            }
+        });
+    }
+
+    private float screenY(int y) {
+        return Gdx.graphics.getHeight() - y;
+    }
+
+    private void handleTouchDown(
+            int screenX, int screenY, int pointer) {
+
+        float x = screenX;
+        float y = screenY(screenY);
+
+        float w = Gdx.graphics.getWidth();
+        float h = Gdx.graphics.getHeight();
+
+        if (x > w * 0.82f && y > h * 0.82f) {
+            steeringMode = (steeringMode + 1) % 3;
+            prefs.putInteger("steeringMode", steeringMode);
+            prefs.flush();
+            clearSteeringPointers();
+            return;
         }
 
-        return false;
+        if (x > w * 0.43f && x < w * 0.57f &&
+                y > h * 0.82f) {
+
+            if (engineStarted) {
+                vehicle.stopEngine();
+                engineStarted = false;
+            } else {
+                engineStarted = vehicle.startEngine();
+
+                if (engineStarted) {
+                    vehicle.selectGear(selectedGear);
+                }
+            }
+            return;
+        }
+
+        if (x > w * 0.35f && x < w * 0.65f &&
+                y > h * 0.68f && y < h * 0.82f) {
+
+            int gear = MathUtils.clamp(
+                    (int)((x - w * 0.35f) /
+                    (w * 0.30f) * 8f) - 1,
+                    -1, 6);
+
+            if (Math.abs(vehicle.getState().getSpeedKmh()) < 1f) {
+                selectedGear = gear;
+                vehicle.selectGear(gear);
+            }
+            return;
+        }
+
+        if (y < h * 0.43f && x > w * 0.48f) {
+            if (x < w * 0.75f) {
+                acceleratorPointer = pointer;
+            } else {
+                brakePointer = pointer;
+            }
+            return;
+        }
+
+        if (steeringMode == WHEEL) {
+
+            float cx = w * 0.16f;
+            float cy = h * 0.22f;
+            float radius = Math.min(w, h) * 0.15f;
+
+            float dx = x - cx;
+            float dy = y - cy;
+
+            if (dx * dx + dy * dy <= radius * radius) {
+                wheelPointer = pointer;
+                lastWheelX = x;
+            }
+        } else if (steeringMode == ARROWS && y < h * 0.48f) {
+
+            if (x < w * 0.22f) {
+                leftPointer = pointer;
+            } else if (x < w * 0.42f) {
+                rightPointer = pointer;
+            }
+        }
     }
 
-    public synchronized TanzaniaWorld.Route getSelectedRoute() {
-        return selectedRoute;
+    private void handleTouchDragged(int x, int pointer) {
+
+        if (pointer == wheelPointer &&
+                steeringMode == WHEEL) {
+
+            float difference = x - lastWheelX;
+
+            steeringAngle = MathUtils.clamp(
+                    steeringAngle + difference * 0.75f,
+                    -135f, 135f);
+
+            lastWheelX = x;
+        }
     }
 
-    public synchronized void clearSelectedRoute() {
-        selectedRoute = null;
+    private void handleTouchUp(int pointer) {
+
+        if (pointer == wheelPointer) wheelPointer = -1;
+        if (pointer == leftPointer) leftPointer = -1;
+        if (pointer == rightPointer) rightPointer = -1;
+        if (pointer == acceleratorPointer) acceleratorPointer = -1;
+        if (pointer == brakePointer) brakePointer = -1;
     }
 
-    // VEHICLE SYSTEMS
+    private void clearSteeringPointers() {
 
-    public YutongD14VehicleSystem getVehicleSystem() {
-        return vehicleSystem;
+        wheelPointer = -1;
+        leftPointer = -1;
+        rightPointer = -1;
+
+        steeringAngle = 0f;
+        steeringInput = 0f;
     }
 
-    public VehicleRoadConditionSystem getRoadConditionSystem() {
-        return roadConditionSystem;
+    private void updateGame(float delta) {
+
+        boolean accelerating =
+                acceleratorPointer != -1 || keyAccelerate;
+
+        boolean braking =
+                brakePointer != -1 || keyBrake;
+
+        if (accelerating && !engineStarted) {
+            engineStarted = vehicle.startEngine();
+
+            if (engineStarted) {
+                vehicle.selectGear(selectedGear);
+            }
+        }
+
+        vehicle.setAccelerator(
+                engineStarted && accelerating ? 1f : 0f);
+
+        vehicle.setBrake(braking ? 1f : 0f);
+
+        if (steeringMode == WHEEL) {
+
+            if (wheelPointer == -1) {
+                steeringAngle = MathUtils.lerp(
+                        steeringAngle, 0f,
+                        Math.min(1f, delta * 2.5f));
+            }
+
+            steeringInput = steeringAngle / 135f;
+
+        } else if (steeringMode == ARROWS) {
+
+            steeringInput = 0f;
+
+            if (leftPointer != -1 || keyLeft) {
+                steeringInput -= 1f;
+            }
+
+            if (rightPointer != -1 || keyRight) {
+                steeringInput += 1f;
+            }
+
+        } else {
+            steeringInput = MathUtils.clamp(
+                    -Gdx.input.getAccelerometerY() / 5f,
+                    -1f, 1f);
+        }
+
+        vehicle.setSteering(steeringInput);
+
+        // Update the complete session exactly once.
+        // The session updates the vehicle and business systems.
+        session.update(delta);
+
+        YutongD14State state = vehicle.getState();
+        float speed = Math.abs(state.getSpeedKmh());
+
+        busX += steeringInput *
+                (1.2f + speed * 0.018f) * delta;
+
+        busX = MathUtils.clamp(busX, -4.5f, 4.5f);
+
+        float movement = speed * delta * 0.45f;
+
+        for (ModelInstance marker : laneMarkers) {
+
+            marker.transform.translate(0f, 0f, movement);
+            marker.transform.getTranslation(markerPosition);
+
+            if (markerPosition.z > 12f) {
+                marker.transform.setToTranslation(
+                        0f, 0.1f, -204f);
+            }
+        }
+
+        distance = state.getTripKm();
+
+        cameraTarget.set(busX * 0.25f, 7f, 13f);
+
+        camera.position.lerp(
+                cameraTarget,
+                Math.min(1f, delta * 3f));
+
+        camera.lookAt(busX, 1f, -8f);
+        camera.update();
     }
 
-    // BUSINESS SYSTEMS
+    @Override
+    public void render() {
 
-    public BusinessManagementSystem getBusinessSystem() {
-        return businessSystem;
+        if (!sessionReady) return;
+
+        float delta = Math.min(
+                Gdx.graphics.getDeltaTime(), 0.05f);
+
+        updateGame(delta);
+
+        Gdx.gl.glViewport(
+                0, 0,
+                Gdx.graphics.getWidth(),
+                Gdx.graphics.getHeight());
+
+        Gdx.gl.glClearColor(
+                0.45f, 0.68f, 0.86f, 1f);
+
+        Gdx.gl.glClear(
+                GL20.GL_COLOR_BUFFER_BIT |
+                GL20.GL_DEPTH_BUFFER_BIT);
+
+        modelBatch.begin(camera);
+
+        for (ModelInstance instance : world) {
+            modelBatch.render(instance, environment);
+        }
+
+        renderBus();
+        modelBatch.end();
+
+        renderHud();
+        renderControls();
     }
 
-    public EmployeeManagementSystem getEmployeeSystem() {
-        return employeeSystem;
+    private void renderBus() {
+
+        bodyInstance.transform.setToTranslation(
+                busX, 1.65f, 0f);
+
+        modelBatch.render(bodyInstance, environment);
+
+        windowInstance.transform.setToTranslation(
+                busX, 2.55f, 0f);
+
+        modelBatch.render(windowInstance, environment);
+
+        renderWheel(0, busX - 1.2f, 0.65f, 2f);
+        renderWheel(1, busX + 1.2f, 0.65f, 2f);
+        renderWheel(2, busX - 1.2f, 0.65f, -2f);
+        renderWheel(3, busX + 1.2f, 0.65f, -2f);
     }
 
-    public FleetManagementSystem getFleetSystem() {
-        return fleetSystem;
+    private void renderWheel(
+            int index, float x, float y, float z) {
+
+        ModelInstance instance = wheelInstances[index];
+
+        instance.transform.setToTranslation(x, y, z);
+        instance.transform.rotate(Vector3.Z, 90f);
+
+        modelBatch.render(instance, environment);
     }
 
-    public VehicleDealershipSystem getDealershipSystem() {
-        return dealershipSystem;
+    private String gearName() {
+
+        if (selectedGear == -1) return "R";
+        if (selectedGear == 0) return "N";
+
+        return String.valueOf(selectedGear);
     }
 
-    public GarageManagementSystem getGarageSystem() {
-        return garageSystem;
+    private String steeringName() {
+
+        if (steeringMode == WHEEL) return "STEERING WHEEL";
+        if (steeringMode == ARROWS) return "ARROW BUTTONS";
+
+        return "TILT STEERING";
     }
 
-    public PlayerVehicleGarageSystem getPlayerGarageSystem() {
-        return playerGarageSystem;
+    private void renderHud() {
+
+        YutongD14State state = vehicle.getState();
+
+        batch.begin();
+        font.setColor(Color.WHITE);
+
+        font.draw(batch, "KANIKI LOGISTICS",
+                25, Gdx.graphics.getHeight() - 25);
+
+        font.draw(batch,
+                "SPEED: " +
+                (int)Math.abs(state.getSpeedKmh()) + " km/h",
+                25, Gdx.graphics.getHeight() - 60);
+
+        font.draw(batch,
+                "RPM: " + (int)state.getEngineRpm(),
+                25, Gdx.graphics.getHeight() - 90);
+
+        font.draw(batch,
+                "FUEL: " +
+                (int)state.getFuelLitres() + " L",
+                25, Gdx.graphics.getHeight() - 120);
+
+        font.draw(batch,
+                "DISTANCE: " +
+                String.format("%.2f", distance) + " km",
+                25, Gdx.graphics.getHeight() - 150);
+
+        font.draw(batch,
+                "GEAR: " + gearName(),
+                Gdx.graphics.getWidth() * 0.43f,
+                Gdx.graphics.getHeight() - 25);
+
+        font.draw(batch,
+                "ENGINE: " + (engineStarted ? "ON" : "OFF"),
+                Gdx.graphics.getWidth() * 0.43f,
+                Gdx.graphics.getHeight() - 55);
+
+        font.draw(batch,
+                "MODE: " + steeringName(),
+                Gdx.graphics.getWidth() * 0.70f,
+                Gdx.graphics.getHeight() - 25);
+
+        font.draw(batch,
+                "CHANGE MODE",
+                Gdx.graphics.getWidth() * 0.78f,
+                Gdx.graphics.getHeight() - 55);
+
+        font.draw(batch,
+                "ACCELERATOR",
+                Gdx.graphics.getWidth() * 0.51f, 35);
+
+        font.draw(batch,
+                "BRAKE",
+                Gdx.graphics.getWidth() * 0.83f, 35);
+
+        batch.end();
     }
 
-    public FuelStationManagementSystem getFuelStationSystem() {
-        return fuelStationSystem;
+    private void renderControls() {
+
+        float w = Gdx.graphics.getWidth();
+        float h = Gdx.graphics.getHeight();
+
+        shapes.setProjectionMatrix(
+                batch.getProjectionMatrix());
+
+        shapes.begin(ShapeRenderer.ShapeType.Line);
+        shapes.setColor(Color.WHITE);
+
+        if (steeringMode == WHEEL) {
+
+            float cx = w * 0.16f;
+            float cy = h * 0.22f;
+            float radius = Math.min(w, h) * 0.15f;
+
+            shapes.circle(cx, cy, radius, 48);
+
+            float angle =
+                    steeringAngle * MathUtils.degreesToRadians;
+
+            shapes.line(
+                    cx, cy,
+                    cx + MathUtils.cos(angle) * radius * 0.82f,
+                    cy + MathUtils.sin(angle) * radius * 0.82f);
+
+        } else if (steeringMode == ARROWS) {
+
+            shapes.rect(
+                    w * 0.04f, h * 0.08f,
+                    w * 0.16f, h * 0.32f);
+
+            shapes.rect(
+                    w * 0.22f, h * 0.08f,
+                    w * 0.16f, h * 0.32f);
+        }
+
+        shapes.rect(
+                w * 0.43f, h * 0.84f,
+                w * 0.14f, h * 0.12f);
+
+        shapes.rect(
+                w * 0.82f, h * 0.84f,
+                w * 0.16f, h * 0.12f);
+
+        shapes.end();
+
+        batch.begin();
+        font.setColor(Color.WHITE);
+
+        if (steeringMode == ARROWS) {
+            font.draw(batch, "LEFT",
+                    w * 0.08f, h * 0.25f);
+
+            font.draw(batch, "RIGHT",
+                    w * 0.25f, h * 0.25f);
+        }
+
+        font.draw(batch,
+                engineStarted ? "STOP ENGINE" : "START ENGINE",
+                w * 0.435f, h * 0.90f);
+
+        font.draw(batch,
+                "STEERING MODE",
+                w * 0.82f, h * 0.90f);
+
+        font.draw(batch,
+                "GEAR: R  N  1  2  3  4  5  6",
+                w * 0.35f, h * 0.74f);
+
+        batch.end();
     }
 
-    public CarWashManagementSystem getCarWashSystem() {
-        return carWashSystem;
+    @Override
+    public void resize(int width, int height) {
+
+        if (camera == null) return;
+
+        camera.viewportWidth = width;
+        camera.viewportHeight = height;
+        camera.update();
+    }
+
+    @Override
+    public void pause() {
+        if (sessionReady) {
+            session.pauseSession();
+        }
+    }
+
+    @Override
+    public void resume() {
+        if (sessionReady) {
+            session.resumeSession();
+        }
+    }
+
+    @Override
+    public void dispose() {
+
+        if (sessionReady) {
+            session.closeSession();
+        }
+
+        if (modelBatch != null) modelBatch.dispose();
+        if (batch != null) batch.dispose();
+        if (shapes != null) shapes.dispose();
+        if (font != null) font.dispose();
+
+        for (Model model : models) {
+            model.dispose();
+        }
     }
 }
