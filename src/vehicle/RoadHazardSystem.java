@@ -2,11 +2,10 @@
 package vehicle;
 
 /**
- * KANIKI LOGISTICS
- * ROAD HAZARD SYSTEM
- *
- * Handles speed bumps, potholes and road warnings.
- * Java 8 compatible.
+ * Road hazard evaluation and impact handling.
+ * evaluate() is safe to call repeatedly.
+ * applyImpact() must be called once when the vehicle actually crosses
+ * or hits the hazard.
  */
 public final class RoadHazardSystem {
 
@@ -16,6 +15,12 @@ public final class RoadHazardSystem {
     public static final int TYPE_ROADWORK = 3;
     public static final int TYPE_FLOOD = 4;
 
+    private static final float SAFE_BUMP_SPEED_KMH = 20.0f;
+    private static final float HIGH_RISK_BUMP_SPEED_KMH = 50.0f;
+
+    private RoadHazardSystem() {
+    }
+
     public static final class Hazard {
         public final int type;
         public final float distanceMetres;
@@ -23,156 +28,191 @@ public final class RoadHazardSystem {
         public final float heightMetres;
 
         public Hazard(
-                int type,
-                float distanceMetres,
-                float severity,
-                float heightMetres) {
-
+            int type,
+            float distanceMetres,
+            float severity,
+            float heightMetres
+        ) {
             this.type = type;
             this.distanceMetres = Math.max(0.0f, distanceMetres);
-            this.severity = clamp01(severity);
+            this.severity = clamp(severity, 0.0f, 1.0f);
             this.heightMetres = Math.max(0.0f, heightMetres);
         }
     }
 
     public static final class HazardResponse {
-        public final boolean warningActive;
+        public final boolean warning;
         public final boolean immediateDanger;
-        public final String warningText;
+        public final int hazardType;
         public final float recommendedSpeedKmh;
-        public final int impactLevel;
-        public final float suspensionDamage;
-        public final float tyreDamage;
+        public final String message;
 
         private HazardResponse(
-                boolean warning,
-                boolean danger,
-                String text,
-                float recommendedSpeed,
-                int level,
-                float suspension,
-                float tyres) {
-
-            warningActive = warning;
-            immediateDanger = danger;
-            warningText = text;
-            recommendedSpeedKmh = recommendedSpeed;
-            impactLevel = level;
-            suspensionDamage = suspension;
-            tyreDamage = tyres;
+            boolean warning,
+            boolean immediateDanger,
+            int hazardType,
+            float recommendedSpeedKmh,
+            String message
+        ) {
+            this.warning = warning;
+            this.immediateDanger = immediateDanger;
+            this.hazardType = hazardType;
+            this.recommendedSpeedKmh = recommendedSpeedKmh;
+            this.message = message;
         }
     }
 
-    private RoadHazardSystem() {
-    }
-
+    /**
+     * Evaluates a hazard without applying damage.
+     * Can safely be called every frame.
+     */
     public static HazardResponse evaluate(
-            YutongD14State vehicle,
-            Hazard hazard) {
-
-        if (vehicle == null || hazard == null) {
-            throw new IllegalArgumentException(
-                    "Vehicle and hazard cannot be null");
+        Hazard hazard,
+        float vehicleSpeedKmh
+    ) {
+        if (hazard == null || hazard.type == TYPE_NONE) {
+            return response(
+                false, false, TYPE_NONE, 100.0f, "Road clear."
+            );
         }
 
-        float speed = vehicle.getSpeedKmh();
-        float distance = hazard.distanceMetres;
-
-        if (hazard.type == TYPE_NONE) {
-            return safeResponse();
-        }
-
-        float warningDistance = 80.0f;
-
-        if (speed > 70.0f) {
-            warningDistance = 120.0f;
-        }
-
-        boolean warning = distance <= warningDistance;
-        boolean danger = distance <= 15.0f;
-
-        float recommendedSpeed = 40.0f;
-        String message = "ROAD HAZARD AHEAD";
+        float speed = Math.abs(vehicleSpeedKmh);
+        boolean warning = hazard.distanceMetres <= 80.0f;
+        boolean danger = hazard.distanceMetres <= 15.0f;
 
         if (hazard.type == TYPE_SPEED_BUMP) {
-            recommendedSpeed = 15.0f;
-            message = "SPEED BUMP AHEAD";
-        } else if (hazard.type == TYPE_POTHOLE) {
-            recommendedSpeed = 20.0f;
-            message = "POTHOLE AHEAD";
-        } else if (hazard.type == TYPE_ROADWORK) {
-            recommendedSpeed = 25.0f;
-            message = "ROAD WORK AHEAD";
-        } else if (hazard.type == TYPE_FLOOD) {
-            recommendedSpeed = 10.0f;
-            message = "FLOODED ROAD AHEAD";
-        }
+            float recommended = SAFE_BUMP_SPEED_KMH;
 
-        float suspensionDamage = 0.0f;
-        float tyreDamage = 0.0f;
-        int impactLevel = VehicleDamageModel.IMPACT_NONE;
-
-        if (danger && hazard.type == TYPE_SPEED_BUMP) {
-
-            VehicleDamageModel.DamageReport report =
-                    VehicleDamageModel.applySpeedBump(
-                            vehicle,
-                            speed,
-                            hazard.heightMetres
-                    );
-
-            suspensionDamage = report.suspensionDamage;
-            tyreDamage = report.tyreDamage;
-            impactLevel = report.impactLevel;
-
-        } else if (danger && hazard.type == TYPE_POTHOLE) {
-
-            float severity = hazard.severity
-                    * Math.max(0.0f, speed - 10.0f)
-                    * 0.025f;
-
-            suspensionDamage = severity * 0.7f;
-            tyreDamage = severity;
-
-            vehicle.damageSuspension(suspensionDamage);
-            vehicle.damageTyres(tyreDamage);
-
-            if (speed >= 45.0f) {
-                impactLevel =
-                        VehicleDamageModel.IMPACT_SEVERE;
-            } else if (speed >= 25.0f) {
-                impactLevel =
-                        VehicleDamageModel.IMPACT_MODERATE;
-            } else {
-                impactLevel =
-                        VehicleDamageModel.IMPACT_MINOR;
+            if (hazard.heightMetres >= 0.15f) {
+                recommended = 10.0f;
             }
+
+            boolean highRisk =
+                speed >= HIGH_RISK_BUMP_SPEED_KMH
+                && danger;
+
+            return response(
+                warning,
+                highRisk,
+                hazard.type,
+                recommended,
+                highRisk
+                    ? "DANGER! Slow down immediately. Large speed bump ahead."
+                    : "Speed bump ahead. Reduce speed for passenger comfort."
+            );
         }
 
-        return new HazardResponse(
+        if (hazard.type == TYPE_POTHOLE) {
+            return response(
+                warning,
+                danger && speed > 35.0f,
+                hazard.type,
+                20.0f,
+                "Pothole ahead. Reduce speed and avoid sudden steering."
+            );
+        }
+
+        if (hazard.type == TYPE_ROADWORK) {
+            return response(
                 warning,
                 danger,
-                warning ? message : "",
-                recommendedSpeed,
-                impactLevel,
-                suspensionDamage,
-                tyreDamage
+                hazard.type,
+                30.0f,
+                "Roadworks ahead. Follow signs and proceed carefully."
+            );
+        }
+
+        if (hazard.type == TYPE_FLOOD) {
+            return response(
+                warning,
+                danger,
+                hazard.type,
+                10.0f,
+                "Flooded road ahead. Assess water depth before proceeding."
+            );
+        }
+
+        return response(
+            warning,
+            danger,
+            hazard.type,
+            20.0f,
+            "Road hazard ahead. Drive carefully."
         );
     }
 
-    private static HazardResponse safeResponse() {
-        return new HazardResponse(
-                false,
-                false,
-                "",
-                YutongD14Config.MAX_SPEED_KMH,
-                VehicleDamageModel.IMPACT_NONE,
+    /**
+     * Applies physical damage once when an actual impact occurs.
+     * Do not call this continuously from the frame update loop.
+     */
+    public static void applyImpact(
+        YutongD14State vehicle,
+        Hazard hazard,
+        float speedKmh
+    ) {
+        if (vehicle == null || hazard == null) return;
+
+        float speed = Math.abs(speedKmh);
+        float severity = hazard.severity;
+
+        if (hazard.type == TYPE_SPEED_BUMP) {
+            if (speed <= SAFE_BUMP_SPEED_KMH) return;
+
+            // Damage increases with speed and bump height.
+            float speedFactor = clamp(
+                (speed - SAFE_BUMP_SPEED_KMH) / 60.0f,
                 0.0f,
-                0.0f
+                1.5f
+            );
+
+            float heightFactor = clamp(
+                hazard.heightMetres / 0.20f,
+                0.3f,
+                1.5f
+            );
+
+            float damage = speedFactor * heightFactor
+                * severity * 8.0f;
+
+            vehicle.damageSuspension(damage);
+
+            if (speed >= HIGH_RISK_BUMP_SPEED_KMH) {
+                vehicle.damageTyres(damage * 0.35f);
+            }
+
+            return;
+        }
+
+        if (hazard.type == TYPE_POTHOLE) {
+            float impact = clamp(speed / 50.0f, 0.0f, 1.5f)
+                * severity;
+
+            vehicle.damageSuspension(impact * 7.0f);
+            vehicle.damageTyres(impact * 5.0f);
+        }
+    }
+
+    private static HazardResponse response(
+        boolean warning,
+        boolean danger,
+        int type,
+        float recommendedSpeed,
+        String message
+    ) {
+        return new HazardResponse(
+            warning,
+            danger,
+            type,
+            recommendedSpeed,
+            message
         );
     }
 
-    private static float clamp01(float value) {
-        return Math.max(0.0f, Math.min(1.0f, value));
+    private static float clamp(
+        float value,
+        float min,
+        float max
+    ) {
+        return Math.max(min, Math.min(max, value));
     }
 }
