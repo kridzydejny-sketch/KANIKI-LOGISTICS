@@ -8,15 +8,15 @@ configurations {
 }
 
 android {
-    namespace 'com.kanikilogistics.game'
-    compileSdk 36
+    namespace = 'com.kanikilogistics.game'
+    compileSdk = 36
 
     defaultConfig {
-        applicationId 'com.kanikilogistics.game'
-        minSdk 23
-        targetSdk 35
-        versionCode 2
-        versionName '0.2.0'
+        applicationId = 'com.kanikilogistics.game'
+        minSdk = 23
+        targetSdk = 35
+        versionCode = 2
+        versionName = '0.2.0'
     }
 
     sourceSets {
@@ -45,8 +45,13 @@ android {
 }
 
 dependencies {
+    // Core libGDX: muhimu kwa madarasa ya game
+    implementation "com.badlogicgames.gdx:gdx:1.14.2"
+
+    // Android backend
     implementation "com.badlogicgames.gdx:gdx-backend-android:1.14.2"
 
+    // Native libraries
     natives "com.badlogicgames.gdx:gdx-platform:1.14.2:natives-armeabi-v7a"
     natives "com.badlogicgames.gdx:gdx-platform:1.14.2:natives-arm64-v8a"
     natives "com.badlogicgames.gdx:gdx-platform:1.14.2:natives-x86"
