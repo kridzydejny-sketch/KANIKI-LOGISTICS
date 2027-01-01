@@ -1,9 +1,10 @@
+
 package core;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class KanikiEventBus {
+public final class KanikiEventBus {
 
     public interface EventListener {
         void onEvent(String eventName, Object eventData);
@@ -15,7 +16,9 @@ public class KanikiEventBus {
     private KanikiEventBus() {
     }
 
-    public static void subscribe(EventListener listener) {
+    public static synchronized void subscribe(
+            EventListener listener) {
+
         if (listener == null) {
             return;
         }
@@ -25,7 +28,9 @@ public class KanikiEventBus {
         }
     }
 
-    public static void unsubscribe(EventListener listener) {
+    public static synchronized void unsubscribe(
+            EventListener listener) {
+
         if (listener != null) {
             listeners.remove(listener);
         }
@@ -35,31 +40,36 @@ public class KanikiEventBus {
             String eventName,
             Object eventData) {
 
-        if (eventName == null || eventName.length() == 0) {
+        if (eventName == null || eventName.trim().length() == 0) {
             return;
         }
 
-        List<EventListener> snapshot =
-                new ArrayList<EventListener>(listeners);
+        List<EventListener> snapshot;
+
+        synchronized (KanikiEventBus.class) {
+            snapshot = new ArrayList<EventListener>(listeners);
+        }
 
         for (int i = 0; i < snapshot.size(); i++) {
             EventListener listener = snapshot.get(i);
 
-            if (listener != null) {
-                try {
-                    listener.onEvent(eventName, eventData);
-                } catch (Exception exception) {
-                    // One listener must not stop other listeners.
-                }
+            if (listener == null) {
+                continue;
+            }
+
+            try {
+                listener.onEvent(eventName, eventData);
+            } catch (Exception exception) {
+                // Isolate listener failures.
             }
         }
     }
 
-    public static void clear() {
+    public static synchronized void clear() {
         listeners.clear();
     }
 
-    public static int getListenerCount() {
+    public static synchronized int getListenerCount() {
         return listeners.size();
     }
 }
