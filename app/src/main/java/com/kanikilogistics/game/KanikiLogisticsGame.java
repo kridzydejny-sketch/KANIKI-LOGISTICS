@@ -32,6 +32,7 @@ import world.TanzaniaWorld;
 import world.RouteTripSystem;
 import world.TrafficVehicleSystem;
 import world.TrafficRenderer;
+import world.TrafficCollisionResponse;
 
 import java.util.List;
 
@@ -56,9 +57,10 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
     private YutongD14VehicleSystem vehicle;
     private boolean sessionReady;
 
-    // TRAFFIC SYSTEM
+    // TRAFFIC AND COLLISION SYSTEMS
     private TrafficVehicleSystem trafficSystem;
     private TrafficRenderer trafficRenderer;
+    private TrafficCollisionResponse collisionResponse;
 
     private TrafficVehicleSystem.CollisionType collisionState =
             TrafficVehicleSystem.CollisionType.NONE;
@@ -168,6 +170,9 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
         // INITIALIZE TRAFFIC
         trafficSystem = new TrafficVehicleSystem();
         trafficRenderer = new TrafficRenderer(trafficSystem);
+
+        // INITIALIZE COLLISION RESPONSE
+        collisionResponse = new TrafficCollisionResponse();
 
         setupControls();
     }
@@ -526,7 +531,7 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         vehicle.setSteering(steeringInput);
 
-        // SESSION INAUPDATE GARI NA SAFARI
+        // UPDATE MAIN SESSION ONCE PER FRAME
         session.update(delta);
 
         YutongD14State state = vehicle.getState();
@@ -538,12 +543,19 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         busX = MathUtils.clamp(busX, -4.5f, 4.5f);
 
-        // UPDATE TRAFFIC
+        // UPDATE TRAFFIC AND DETECT COLLISION
         if (trafficSystem != null) {
+
             trafficSystem.update(delta, speed);
 
             collisionState = trafficSystem.checkCollision(
                     busX, 0f);
+
+            // APPLY DAMAGE ONCE PER COLLISION
+            if (collisionResponse != null) {
+                collisionResponse.update(
+                        collisionState, vehicle);
+            }
         }
 
         float movement = speed * delta * 0.45f;
@@ -598,7 +610,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
 
         renderBus();
 
-        // DRAW TRAFFIC VEHICLES
         if (trafficRenderer != null) {
             trafficRenderer.render(modelBatch, environment);
         }
@@ -703,7 +714,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                 batch, "CHANGE MODE",
                 w * 0.78f, h - 55);
 
-        // ROUTE INFORMATION
         TanzaniaWorld.Route route = session.getSelectedRoute();
 
         if (route == null) {
@@ -737,7 +747,6 @@ public class KanikiLogisticsGame extends ApplicationAdapter {
                     w * 0.70f, h - 115);
         }
 
-        // TRIP PROGRESS
         RouteTripSystem trip = session.getTripSystem();
 
         font.draw(
