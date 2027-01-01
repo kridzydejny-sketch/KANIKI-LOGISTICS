@@ -1,6 +1,8 @@
 
 package core;
 
+import java.util.List;
+
 import business.BusinessManagementSystem;
 import business.EmployeeManagementSystem;
 import business.FleetManagementSystem;
@@ -12,6 +14,8 @@ import business.CarWashManagementSystem;
 
 import vehicle.YutongD14VehicleSystem;
 import vehicle.VehicleRoadConditionSystem;
+
+import world.TanzaniaWorld;
 
 public final class KanikiGameSession {
 
@@ -25,6 +29,10 @@ public final class KanikiGameSession {
     private final FuelStationManagementSystem fuelStationSystem;
     private final VehicleRoadConditionSystem roadConditionSystem;
     private final CarWashManagementSystem carWashSystem;
+
+    private final TanzaniaWorld tanzaniaWorld;
+
+    private TanzaniaWorld.Route selectedRoute;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -64,6 +72,8 @@ public final class KanikiGameSession {
                 businessSystem.getEconomy(),
                 roadConditionSystem,
                 vehicleSystem);
+
+        tanzaniaWorld = new TanzaniaWorld();
     }
 
     public synchronized boolean startSession() {
@@ -89,6 +99,7 @@ public final class KanikiGameSession {
                 0.25f);
 
         vehicleSystem.update(dt);
+
         roadConditionSystem.removeSoldVehicleData();
     }
 
@@ -125,6 +136,8 @@ public final class KanikiGameSession {
         return closed;
     }
 
+    // VEHICLE SYSTEM
+
     public YutongD14VehicleSystem getVehicleSystem() {
         return vehicleSystem;
     }
@@ -132,6 +145,8 @@ public final class KanikiGameSession {
     public VehicleRoadConditionSystem getRoadConditionSystem() {
         return roadConditionSystem;
     }
+
+    // BUSINESS SYSTEMS
 
     public BusinessManagementSystem getBusinessSystem() {
         return businessSystem;
@@ -163,5 +178,63 @@ public final class KanikiGameSession {
 
     public CarWashManagementSystem getCarWashSystem() {
         return carWashSystem;
+    }
+
+    // TANZANIA WORLD AND ROUTES
+
+    public TanzaniaWorld getTanzaniaWorld() {
+        return tanzaniaWorld;
+    }
+
+    public synchronized boolean selectRoute(
+            String fromCityId,
+            String toCityId) {
+
+        if (fromCityId == null || toCityId == null) {
+            return false;
+        }
+
+        TanzaniaWorld.City from =
+                tanzaniaWorld.findCity(fromCityId);
+
+        TanzaniaWorld.City to =
+                tanzaniaWorld.findCity(toCityId);
+
+        if (from == null || to == null) {
+            return false;
+        }
+
+        List<TanzaniaWorld.Route> routes =
+                tanzaniaWorld.getRoutes();
+
+        for (TanzaniaWorld.Route route : routes) {
+
+            boolean sameDirection =
+                    route.getFromId().equalsIgnoreCase(fromCityId)
+                    && route.getToId().equalsIgnoreCase(toCityId);
+
+            boolean reverseDirection =
+                    route.getFromId().equalsIgnoreCase(toCityId)
+                    && route.getToId().equalsIgnoreCase(fromCityId);
+
+            if (sameDirection || reverseDirection) {
+                selectedRoute = route;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public synchronized TanzaniaWorld.Route getSelectedRoute() {
+        return selectedRoute;
+    }
+
+    public synchronized void clearSelectedRoute() {
+        selectedRoute = null;
+    }
+
+    public synchronized boolean hasSelectedRoute() {
+        return selectedRoute != null;
     }
 }
