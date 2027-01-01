@@ -13,9 +13,11 @@ import business.CarWashManagementSystem;
 import vehicle.YutongD14VehicleSystem;
 import vehicle.VehicleRoadConditionSystem;
 
+import world.TanzaniaWorld;
+
 /**
  * KANIKI LOGISTICS
- * MAIN GAME SESSION MANAGER
+ * CENTRAL GAME SESSION
  * Java 8 compatible.
  */
 public final class KanikiGameSession {
@@ -30,6 +32,9 @@ public final class KanikiGameSession {
     private final FuelStationManagementSystem fuelStationSystem;
     private final VehicleRoadConditionSystem roadConditionSystem;
     private final CarWashManagementSystem carWashSystem;
+    private final TanzaniaWorld tanzaniaWorld;
+
+    private TanzaniaWorld.Route selectedRoute;
 
     private boolean sessionStarted;
     private boolean paused;
@@ -79,6 +84,9 @@ public final class KanikiGameSession {
                         roadConditionSystem,
                         vehicleSystem);
 
+        tanzaniaWorld = new TanzaniaWorld();
+
+        selectedRoute = null;
         sessionStarted = false;
         paused = false;
         closed = false;
@@ -100,6 +108,7 @@ public final class KanikiGameSession {
     }
 
     public synchronized void update(float deltaSeconds) {
+
         if (!sessionStarted || paused || closed) return;
 
         if (Float.isNaN(deltaSeconds)
@@ -162,6 +171,52 @@ public final class KanikiGameSession {
 
     public synchronized double getElapsedSeconds() {
         return elapsedSeconds;
+    }
+
+    // TANZANIA WORLD AND ROUTES
+
+    public TanzaniaWorld getTanzaniaWorld() {
+        return tanzaniaWorld;
+    }
+
+    public synchronized boolean selectRoute(
+            String fromCityId,
+            String toCityId) {
+
+        if (closed || fromCityId == null || toCityId == null) {
+            return false;
+        }
+
+        for (TanzaniaWorld.Route route :
+                tanzaniaWorld.getRoutes()) {
+
+            boolean forward =
+                    route.getFromId().equalsIgnoreCase(fromCityId)
+                    && route.getToId().equalsIgnoreCase(toCityId);
+
+            boolean reverse =
+                    route.getFromId().equalsIgnoreCase(toCityId)
+                    && route.getToId().equalsIgnoreCase(fromCityId);
+
+            if (forward || reverse) {
+                selectedRoute = route;
+
+                KanikiEventBus.publish(
+                        "ROUTE_SELECTED", selectedRoute);
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public synchronized TanzaniaWorld.Route getSelectedRoute() {
+        return selectedRoute;
+    }
+
+    public synchronized void clearSelectedRoute() {
+        selectedRoute = null;
     }
 
     // VEHICLE SYSTEMS
