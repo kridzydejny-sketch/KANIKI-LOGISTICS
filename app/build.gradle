@@ -9,7 +9,7 @@ configurations {
 
 android {
     namespace 'com.kanikilogistics.game'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.kanikilogistics.game'
